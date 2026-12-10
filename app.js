@@ -1,1300 +1,850 @@
-const APP_VERSION = 'v3.4.0';
+const STORAGE_KEY = 'bot_studio_full_v2_3';
+const DAY_MS = 24 * 60 * 60 * 1000;
+const STANDARD_MAX_COMMANDS = 5;
 
-const STORAGE_KEYS = {
-  users: 'bot_studio_users_v2',
-  session: 'bot_studio_session_v2',
-  mail: 'bot_studio_mail_v2',
-  readMail: 'bot_studio_read_mail_v2',
-  globalStatus: 'bot_studio_global_status_v2',
-  apiKey: 'bot_studio_ai_key_v1',
-  provider: 'bot_studio_ai_provider_v1',
-  model: 'bot_studio_ai_model_v1',
-  sbUrl: 'bot_studio_sb_url_v1',
-  sbKey: 'bot_studio_sb_key_v1'
-};
-
-// Identifiants réservés au compte Créateur (Hayden)
-const CREATOR_EMAILS = ['haydenprince@botstudio.app', 'hayden@botstudio.app'];
-const CREATOR_SECRET_CODE = 'HAYDEN-CREATOR-2026';
-
-let authMode = 'login';
-let currentUser = null;
-let activeEditIndex = null;
-const liveBotSessions = {}; // botKey -> { socket, heartbeat }
-const memoryStore = {}; // Repli mémoire si localStorage est bloqué
-
-const authGate = document.querySelector('#authGate');
-const appShell = document.querySelector('#appShell');
-const authForm = document.querySelector('#authForm');
-const authError = document.querySelector('#authError');
-
-function applyVersionLabels() {
-  document.title = `Bot Studio · ${APP_VERSION}`;
-  document.querySelectorAll('.version-inline').forEach(el => {
-    el.textContent = APP_VERSION;
-  });
-  const badge = document.querySelector('#headerVersionBadge');
-  if (badge) badge.textContent = APP_VERSION;
-  const heroTag = document.querySelector('#heroVersionTag');
-  if (heroTag) heroTag.textContent = APP_VERSION;
-  const footerVer = document.querySelector('#footerVersionText');
-  if (footerVer) footerVer.textContent = `Bot Studio · Version ${APP_VERSION}`;
-}
-
-function readStorage(key) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return Object.prototype.hasOwnProperty.call(memoryStore, key) ? memoryStore[key] : null;
-  }
-}
-
-function writeStorage(key, value) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    memoryStore[key] = value;
-  }
-}
-
-function removeStorage(key) {
-  try {
-    localStorage.removeItem(key);
-  } catch {
-    delete memoryStore[key];
-  }
-}
-
-function loadJson(key, fallback) {
-  try {
-    const raw = readStorage(key);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function saveJson(key, value) {
-  writeStorage(key, JSON.stringify(value));
-}
-
-function openDialogSafe(dialogEl) {
-  if (!dialogEl) return;
-  try {
-    if (typeof dialogEl.showModal === 'function') {
-      if (!dialogEl.open) dialogEl.showModal();
-      return;
-    }
-  } catch {}
-  dialogEl.setAttribute('open', '');
-  dialogEl.style.display = 'block';
-}
-
-function closeDialogSafe(dialogEl) {
-  if (!dialogEl) return;
-  try {
-    if (typeof dialogEl.close === 'function' && dialogEl.open) {
-      dialogEl.close();
-    }
-  } catch {}
-  dialogEl.removeAttribute('open');
-  dialogEl.style.display = 'none';
-}
-
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, c => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
-  }[c]));
-}
-
-function hashPassword(pwd) {
-  let h = 0;
-  for (let i = 0; i < pwd.length; i++) {
-    h = (Math.imul(31, h) + pwd.charCodeAt(i)) | 0;
-  }
-  return 'h_' + Math.abs(h).toString(16);
-}
-
-function initDefaultData() {
-  const mails = loadJson(STORAGE_KEYS.mail, null);
-  if (!Array.isArray(mails) || !mails.length) {
-    saveJson(STORAGE_KEYS.mail, [
+function createInitialState() {
+  const now = Date.now();
+  return {
+    activeUserId: 'u_creator',
+    botConfig: {
+      name: 'PurpleBot',
+      prefix: '+',
+      welcomeMessage: 'Bienvenue sur le serveur ! Pense à lire le règlement.',
+      ticketTitle: '🎫 Support & Tickets',
+      v2AccentColor: '#f59e0b'
+    },
+    vipModules: {
+      automod: true,
+      advancedLogs: true,
+      giveaways: true,
+      priorityTickets: true
+    },
+    scheduledMessages: [
       {
-        id: 'welcome-msg-1',
-        category: 'Annonce officielle',
-        subject: `Bienvenue sur Bot Studio ${APP_VERSION} 🚀`,
-        body: `Salut ! Bot Studio (${APP_VERSION}) est maintenant prêt :
-• Crée un bot avec modèle + préfixe
-• Modifie ton code et télécharge ton fichier
-• Mets ton bot en ligne (connexion réelle Discord Gateway si tu renseignes le token, ou mode actif local)`,
-        author: 'Hayden · Créateur',
-        date: new Date().toLocaleDateString('fr-FR')
+        id: 'sched_1',
+        channel: '#annonces',
+        interval: '24h',
+        content: 'Pensez à ouvrir un ticket si vous avez besoin d’aide !'
       }
-    ]);
+    ],
+    commands: [
+      { id: 'cmd_1', name: 'ping', reply: 'Pong ! Latence : 18ms.', vipOnly: false },
+      { id: 'cmd_2', name: 'help', reply: 'Commandes : +ping, +help, +ticket, +premium, +giveaway', vipOnly: false },
+      { id: 'cmd_3', name: 'ticket', reply: 'Panneau de création de ticket envoyé !', vipOnly: false },
+      { id: 'cmd_4', name: 'giveaway', reply: '🎉 Giveaway VIP lancé pour 24h !', vipOnly: true }
+    ],
+    chatMessages: [
+      { author: 'Système', text: 'Simulateur prêt. Essaie +ping, +help, +ticket, +premium ou +giveaway.' }
+    ],
+    users: [
+      {
+        id: 'u_creator',
+        name: 'Hayden',
+        role: 'creator',
+        premium: {
+          active: true,
+          expiresAt: null,
+          giftedBy: 'Système',
+          message: 'Créateur officiel',
+          seenBanner: true
+        },
+        prefs: { theme: 'default', badge: '👑', token: 'VIP-HAYD-CREATOR' }
+      },
+      {
+        id: 'u_flora',
+        name: 'Flora',
+        role: 'member',
+        premium: {
+          active: true,
+          expiresAt: now + 30 * DAY_MS,
+          giftedBy: 'Hayden',
+          message: 'Bienvenue dans la team !',
+          seenBanner: false
+        },
+        prefs: { theme: 'default', badge: '💎', token: 'VIP-FLOR-8841' }
+      },
+      {
+        id: 'u_jakjak',
+        name: 'Jakjak',
+        role: 'member',
+        premium: { active: false, expiresAt: null, giftedBy: null, message: '', seenBanner: true },
+        prefs: { theme: 'default', badge: '🔥', token: '' }
+      },
+      {
+        id: 'u_ines',
+        name: 'Inès',
+        role: 'member',
+        premium: { active: false, expiresAt: null, giftedBy: null, message: '', seenBanner: true },
+        prefs: { theme: 'default', badge: '🚀', token: '' }
+      }
+    ],
+    history: [
+      {
+        id: 'h_init_1',
+        date: new Date(now).toLocaleString('fr-FR'),
+        text: 'Hayden (Créateur) a offert 30 jours de Premium à Flora — « Bienvenue dans la team ! »'
+      }
+    ]
+  };
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createInitialState();
+    const parsed = JSON.parse(raw);
+    const base = createInitialState();
+    if (!parsed || !Array.isArray(parsed.users) || parsed.users.length === 0) {
+      return base;
+    }
+    return {
+      ...base,
+      ...parsed,
+      botConfig: { ...base.botConfig, ...(parsed.botConfig || {}) },
+      vipModules: { ...base.vipModules, ...(parsed.vipModules || {}) }
+    };
+  } catch {
+    return createInitialState();
   }
 }
 
-/* AUTHENTIFICATION OBLIGATOIRE */
-document.querySelectorAll('.auth-tab').forEach(tab => {
-  tab.addEventListener('click', () => {
-    authMode = tab.dataset.authMode;
-    document.querySelectorAll('.auth-tab').forEach(t => t.classList.toggle('active', t === tab));
-    const isReg = authMode === 'register';
-    document.querySelector('#registerFields').classList.toggle('hidden', !isReg);
-    document.querySelector('#creatorCodeWrap').classList.toggle('hidden', !isReg);
-    document.querySelector('#authSubmitBtn').textContent = isReg ? 'Créer mon compte' : 'Se connecter';
-    authError.textContent = '';
+let state = loadState();
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function addHistory(text) {
+  state.history.unshift({
+    id: `h_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    date: new Date().toLocaleString('fr-FR'),
+    text
   });
+}
+
+function checkExpirations() {
+  let changed = false;
+  const now = Date.now();
+  for (const user of state.users) {
+    if (
+      user.role !== 'creator' &&
+      user.premium.active &&
+      user.premium.expiresAt !== null &&
+      now > user.premium.expiresAt
+    ) {
+      user.premium.active = false;
+      user.premium.expiresAt = null;
+      user.prefs.theme = 'default';
+      addHistory(`Expiration automatique du Premium de ${user.name}.`);
+      changed = true;
+    }
+  }
+  if (changed) saveState();
+}
+
+function getActiveUser() {
+  const found = state.users.find((u) => u.id === state.activeUserId);
+  if (found) return found;
+  state.activeUserId = state.users[0].id;
+  return state.users[0];
+}
+
+function isUserPremium(user) {
+  if (!user) return false;
+  if (user.role === 'creator') return true;
+  if (!user.premium.active) return false;
+  if (user.premium.expiresAt !== null && Date.now() > user.premium.expiresAt) return false;
+  return true;
+}
+
+function formatExpiry(user) {
+  if (user.role === 'creator') return 'Permanent (Créateur)';
+  if (!isUserPremium(user)) return '—';
+  if (user.premium.expiresAt === null) return 'Permanent (À vie)';
+  const diffDays = Math.max(1, Math.ceil((user.premium.expiresAt - Date.now()) / DAY_MS));
+  return `${diffDays} jour(s) restant(s)`;
+}
+
+function renderStudioBase() {
+  const activeUser = getActiveUser();
+  const premiumActive = isUserPremium(activeUser);
+  const cfg = state.botConfig;
+
+  document.getElementById('botNameInput').value = cfg.name;
+  document.getElementById('botPrefixInput').value = cfg.prefix;
+  document.getElementById('welcomeMsgInput').value = cfg.welcomeMessage;
+  document.getElementById('ticketTitleInput').value = cfg.ticketTitle;
+
+  // Quota de commandes : 5 max en Standard, Illimité en Premium
+  const quotaBadge = document.getElementById('cmdQuotaBadge');
+  if (premiumActive) {
+    quotaBadge.className = 'status-pill premium';
+    quotaBadge.textContent = 'Illimité (Premium)';
+  } else {
+    quotaBadge.className = 'status-pill standard';
+    quotaBadge.textContent = `${state.commands.length}/${STANDARD_MAX_COMMANDS} (Standard)`;
+  }
+
+  document.getElementById('cmdCountLabel').textContent = String(state.commands.length);
+  const cmdList = document.getElementById('commandsList');
+  cmdList.innerHTML = state.commands
+    .map(
+      (cmd) => `
+      <div class="quick-item" data-cmd-id="${escapeHtml(cmd.id)}">
+        <div>
+          <strong>${escapeHtml(cfg.prefix)}${escapeHtml(cmd.name)}</strong>
+          ${cmd.vipOnly ? '<span class="status-pill premium" style="margin-left:6px;">VIP</span>' : ''}<br>
+          <small style="color:var(--text-muted)">${escapeHtml(cmd.reply)}</small>
+        </div>
+        <button type="button" class="btn btn-danger-outline btn-sm delete-cmd">Supprimer</button>
+      </div>
+    `
+    )
+    .join('');
+
+  const chatLog = document.getElementById('chatLog');
+  chatLog.innerHTML = state.chatMessages
+    .map(
+      (m) => `
+      <div class="chat-msg">
+        <strong>${escapeHtml(m.author)} :</strong> ${escapeHtml(m.text)}
+      </div>
+    `
+    )
+    .join('');
+  chatLog.scrollTop = chatLog.scrollHeight;
+
+  // Aperçu Components V2 avec couleur accentuation Premium si actif
+  const v2Box = document.getElementById('v2PreviewBox');
+  const v2StyleBadge = document.getElementById('v2StyleBadge');
+  const activeColor = premiumActive ? (cfg.v2AccentColor || '#f59e0b') : '#6366f1';
+  v2Box.style.borderLeftColor = activeColor;
+
+  if (premiumActive) {
+    v2StyleBadge.className = 'status-pill premium';
+    v2StyleBadge.textContent = 'Accentuation VIP';
+  } else {
+    v2StyleBadge.className = 'status-pill standard';
+    v2StyleBadge.textContent = 'Style Standard';
+  }
+
+  v2Box.innerHTML = `
+    <strong>${escapeHtml(cfg.ticketTitle)}</strong>
+    <p style="color:var(--text-muted); font-size:0.9rem;">${escapeHtml(cfg.welcomeMessage)}</p>
+    <div class="v2-divider"></div>
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <small style="color:var(--text-muted)">Bot : <strong>${escapeHtml(cfg.name)}</strong> • Préfixe : <code>${escapeHtml(cfg.prefix)}</code></small>
+      <button type="button" class="btn btn-primary btn-sm" id="btnSimulateTicket">📩 Ouvrir un ticket</button>
+    </div>
+  `;
+
+  const simTicketBtn = document.getElementById('btnSimulateTicket');
+  if (simTicketBtn) {
+    simTicketBtn.onclick = () => {
+      const user = getActiveUser();
+      const priority = isUserPremium(user) && state.vipModules.priorityTickets
+        ? 'File Prioritaire VIP ⚡'
+        : 'File Standard';
+      state.chatMessages.push({
+        author: cfg.name,
+        text: `Ticket créé pour ${user.name} (${priority}).`
+      });
+      saveState();
+      renderStudioBase();
+    };
+  }
+}
+
+function renderVipTools() {
+  const activeUser = getActiveUser();
+  const premiumActive = isUserPremium(activeUser);
+
+  document.getElementById('vipToolsLockedNotice').classList.toggle('hidden', premiumActive);
+  document.getElementById('vipToolsWorkspace').classList.toggle('hidden', !premiumActive);
+
+  document.getElementById('v2AccentColorInput').value = state.botConfig.v2AccentColor || '#f59e0b';
+
+  const moduleLabels = {
+    automod: { title: '🛡️ Auto-Modération IA', desc: 'Filtrage automatique des liens et du spam.' },
+    advancedLogs: { title: '📋 Logs Serveur Détaillés', desc: 'Journalise les messages supprimés et rôles modifiés.' },
+    giveaways: { title: '🎉 Système de Giveaways', desc: 'Débloque la commande +giveaway avec tirage au sort.' },
+    priorityTickets: { title: '⚡ Tickets Prioritaires VIP', desc: 'Place automatiquement les membres Premium en tête de file.' }
+  };
+
+  const modulesList = document.getElementById('vipModulesList');
+  modulesList.innerHTML = Object.entries(moduleLabels)
+    .map(([key, info]) => {
+      const enabled = Boolean(state.vipModules[key]);
+      return `
+        <div class="quick-item" data-module-key="${key}">
+          <div>
+            <strong>${info.title}</strong><br>
+            <small style="color:var(--text-muted)">${info.desc}</small>
+          </div>
+          <button type="button" class="btn ${enabled ? 'btn-gold' : 'btn-secondary'} btn-sm toggle-vip-module">
+            ${enabled ? 'Activé' : 'Désactivé'}
+          </button>
+        </div>
+      `;
+    })
+    .join('');
+
+  const schedList = document.getElementById('scheduledList');
+  if (state.scheduledMessages.length === 0) {
+    schedList.innerHTML = `<p style="color:var(--text-muted); font-size:0.9rem;">Aucune annonce programmée.</p>`;
+  } else {
+    schedList.innerHTML = state.scheduledMessages
+      .map(
+        (item) => `
+        <div class="quick-item" data-sched-id="${escapeHtml(item.id)}">
+          <div>
+            <strong>${escapeHtml(item.channel)}</strong> • <span class="status-pill premium">${escapeHtml(item.interval)}</span><br>
+            <small style="color:var(--text-muted)">${escapeHtml(item.content)}</small>
+          </div>
+          <button type="button" class="btn btn-danger-outline btn-sm delete-sched">Retirer</button>
+        </div>
+      `
+      )
+      .join('');
+  }
+}
+
+function renderAll() {
+  checkExpirations();
+  const activeUser = getActiveUser();
+  const premiumActive = isUserPremium(activeUser);
+
+  // Thème dynamique (VIP uniquement)
+  const theme = premiumActive ? (activeUser.prefs.theme || 'default') : 'default';
+  document.documentElement.setAttribute('data-theme', theme);
+
+  // Sélecteur de compte actif
+  const accountSelect = document.getElementById('activeUserSelect');
+  accountSelect.innerHTML = state.users
+    .map((u) => {
+      const isPrem = isUserPremium(u);
+      const icon = u.role === 'creator' ? '👑' : (isPrem ? u.prefs.badge : '👤');
+      const tag = u.role === 'creator' ? 'Créateur' : (isPrem ? 'Premium' : 'Standard');
+      return `<option value="${escapeHtml(u.id)}" ${u.id === activeUser.id ? 'selected' : ''}>${escapeHtml(icon)} ${escapeHtml(u.name)} (${tag})</option>`;
+    })
+    .join('');
+
+  // Bannière de cadeau reçu
+  const banner = document.getElementById('giftBanner');
+  if (activeUser.role !== 'creator' && premiumActive && !activeUser.premium.seenBanner) {
+    banner.classList.remove('hidden');
+    const safeName = escapeHtml(activeUser.name);
+    const safeGifter = escapeHtml(activeUser.premium.giftedBy || 'Le Créateur');
+    const safeExpiry = escapeHtml(formatExpiry(activeUser));
+    const safeMsg = activeUser.premium.message
+      ? `<br><em>« ${escapeHtml(activeUser.premium.message)} »</em>`
+      : '';
+
+    banner.innerHTML = `
+      <div>
+        <strong>🎁 Félicitations ${safeName} !</strong> ${safeGifter} t'a offert le statut <strong>Premium</strong> (${safeExpiry}).${safeMsg}
+      </div>
+      <button type="button" class="btn btn-gold btn-sm" id="btnDismissBanner">Super !</button>
+    `;
+
+    const dismissBtn = document.getElementById('btnDismissBanner');
+    if (dismissBtn) {
+      dismissBtn.onclick = () => {
+        activeUser.premium.seenBanner = true;
+        saveState();
+        renderAll();
+      };
+    }
+  } else {
+    banner.classList.add('hidden');
+    banner.innerHTML = '';
+  }
+
+  renderStudioBase();
+  renderVipTools();
+
+  // Profil actif
+  const badgeEl = document.getElementById('profileStatusBadge');
+  const safeBadge = escapeHtml(activeUser.prefs.badge || '⭐');
+  const safeActiveName = escapeHtml(activeUser.name);
+
+  if (activeUser.role === 'creator') {
+    badgeEl.className = 'status-pill creator';
+    badgeEl.textContent = 'Créateur';
+  } else if (premiumActive) {
+    badgeEl.className = 'status-pill premium';
+    badgeEl.textContent = `${activeUser.prefs.badge} Premium Actif`;
+  } else {
+    badgeEl.className = 'status-pill standard';
+    badgeEl.textContent = 'Standard';
+  }
+
+  document.getElementById('profileDetails').innerHTML = `
+    <p><strong>Pseudo :</strong> ${premiumActive ? `${safeBadge} ` : ''}${safeActiveName}</p>
+    <p><strong>Expiration :</strong> ${escapeHtml(formatExpiry(activeUser))}</p>
+    <p><strong>Origine :</strong> ${escapeHtml(activeUser.premium.giftedBy || 'Aucune')}</p>
+    ${activeUser.premium.message ? `<p><strong>Note :</strong> « ${escapeHtml(activeUser.premium.message)} »</p>` : ''}
+  `;
+
+  // Statistiques globales
+  const totalMembers = state.users.length;
+  const totalPremium = state.users.filter((u) => isUserPremium(u)).length;
+  document.getElementById('globalStats').innerHTML = `
+    <div class="stat-box"><div class="num">${totalMembers}</div><div class="lbl">Comptes</div></div>
+    <div class="stat-box"><div class="num">${totalPremium}</div><div class="lbl">Premium actifs</div></div>
+    <div class="stat-box"><div class="num">${state.commands.length}</div><div class="lbl">Commandes</div></div>
+  `;
+
+  // Tableau des membres
+  document.getElementById('membersTableBody').innerHTML = state.users
+    .map((u) => {
+      const prem = isUserPremium(u);
+      const pillClass = u.role === 'creator' ? 'creator' : (prem ? 'premium' : 'standard');
+      const pillText = u.role === 'creator' ? 'Créateur' : (prem ? 'Premium' : 'Standard');
+      return `
+        <tr>
+          <td><strong>${prem ? `${escapeHtml(u.prefs.badge)} ` : ''}${escapeHtml(u.name)}</strong></td>
+          <td>${u.role === 'creator' ? 'Créateur' : 'Membre'}</td>
+          <td><span class="status-pill ${pillClass}">${pillText}</span></td>
+          <td>${escapeHtml(formatExpiry(u))}</td>
+          <td>${escapeHtml(u.premium.giftedBy || '—')}</td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  // Espace Créateur
+  const isCreator = activeUser.role === 'creator';
+  document.getElementById('creatorLockedNotice').classList.toggle('hidden', isCreator);
+  document.getElementById('creatorWorkspace').classList.toggle('hidden', !isCreator);
+
+  const membersOnly = state.users.filter((u) => u.role !== 'creator');
+  const targetSelect = document.getElementById('targetMemberSelect');
+  const quickList = document.getElementById('creatorQuickActions');
+
+  if (membersOnly.length === 0) {
+    targetSelect.innerHTML = `<option value="">Aucun membre disponible — clique sur + Membre</option>`;
+    targetSelect.disabled = true;
+    quickList.innerHTML = `<p style="color:var(--text-muted)">Aucun membre enregistré pour le moment.</p>`;
+  } else {
+    targetSelect.disabled = false;
+    const prevSelected = targetSelect.value;
+    targetSelect.innerHTML = membersOnly
+      .map((u) => {
+        const statusLabel = isUserPremium(u) ? 'Déjà Premium' : 'Standard';
+        return `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)} (${statusLabel})</option>`;
+      })
+      .join('');
+    if (membersOnly.some((m) => m.id === prevSelected)) {
+      targetSelect.value = prevSelected;
+    }
+
+    quickList.innerHTML = membersOnly
+      .map((u) => {
+        const prem = isUserPremium(u);
+        return `
+          <div class="quick-item" data-user-id="${escapeHtml(u.id)}">
+            <div>
+              <strong>${escapeHtml(u.name)}</strong><br>
+              <small style="color:var(--text-muted)">${escapeHtml(prem ? formatExpiry(u) : 'Compte Standard')}</small>
+            </div>
+            <div class="quick-actions">
+              <button type="button" class="btn btn-primary btn-sm action-extend">+30j</button>
+              ${prem ? '<button type="button" class="btn btn-danger-outline btn-sm action-revoke">Révoquer</button>' : ''}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  // Avantages VIP
+  document.getElementById('perksLockedOverlay').classList.toggle('hidden', premiumActive);
+  document.getElementById('perksUnlockedContent').classList.toggle('hidden', !premiumActive);
+  document.getElementById('vipTokenDisplay').textContent = activeUser.prefs.token || 'Aucun jeton généré';
+
+  document.querySelectorAll('.badge-opt').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.badge === activeUser.prefs.badge);
+  });
+
+  // Historique
+  const historyList = document.getElementById('historyList');
+  if (state.history.length === 0) {
+    historyList.innerHTML = `<li>Aucun événement enregistré pour le moment.</li>`;
+  } else {
+    historyList.innerHTML = state.history
+      .map((h) => `<li><strong>[${escapeHtml(h.date)}]</strong> ${escapeHtml(h.text)}</li>`)
+      .join('');
+  }
+}
+
+// Configuration du bot (Standard)
+document.getElementById('botConfigForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const user = getActiveUser();
+  state.botConfig.name = document.getElementById('botNameInput').value.trim() || 'PurpleBot';
+  state.botConfig.prefix = document.getElementById('botPrefixInput').value.trim() || '+';
+  state.botConfig.welcomeMessage = document.getElementById('welcomeMsgInput').value.trim();
+  state.botConfig.ticketTitle = document.getElementById('ticketTitleInput').value.trim() || 'Tickets';
+
+  addHistory(`${user.name} a mis à jour la configuration du bot (${state.botConfig.name}).`);
+  saveState();
+  renderAll();
 });
 
-if (authForm) {
-  authForm.addEventListener('submit', e => {
-    e.preventDefault();
-    authError.textContent = '';
+// Ajout / suppression de commandes avec quota Standard (5 max) vs Premium (illimité)
+document.getElementById('addCommandForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const user = getActiveUser();
+  const prem = isUserPremium(user);
+  const alertBox = document.getElementById('cmdQuotaAlert');
 
-    const email = document.querySelector('#authEmail').value.trim().toLowerCase();
-    const password = document.querySelector('#authPassword').value;
-    const pseudo = document.querySelector('#authPseudo').value.trim();
-    const creatorCode = document.querySelector('#authCreatorCode').value.trim();
+  if (!prem && state.commands.length >= STANDARD_MAX_COMMANDS) {
+    alertBox.classList.remove('hidden');
+    alertBox.textContent = `Limite Standard atteinte (${STANDARD_MAX_COMMANDS} commandes). Passe en Premium pour créer des commandes illimitées !`;
+    return;
+  }
+  alertBox.classList.add('hidden');
 
-    if (!email || password.length < 4) {
-      authError.textContent = 'Entre un e-mail valide et un mot de passe (4 caractères minimum).';
-      return;
-    }
+  const rawName = document.getElementById('newCmdName').value.trim().replace(/^[+!$/]+/, '').toLowerCase();
+  const reply = document.getElementById('newCmdReply').value.trim();
+  if (!rawName || !reply) return;
 
-    const users = loadJson(STORAGE_KEYS.users, []);
-
-    if (authMode === 'register') {
-      if (!pseudo) {
-        authError.textContent = 'Choisis un pseudo affiché.';
-        return;
-      }
-      if (users.some(u => u.email === email)) {
-        authError.textContent = 'Un compte existe déjà avec cet e-mail. Connecte-toi.';
-        return;
-      }
-      const isCreator = CREATOR_EMAILS.includes(email) || creatorCode === CREATOR_SECRET_CODE;
-      const newUser = {
-        id: 'u_' + Date.now(),
-        pseudo,
-        email,
-        passwordHash: hashPassword(password),
-        role: isCreator ? 'creator' : 'member'
-      };
-      users.push(newUser);
-      saveJson(STORAGE_KEYS.users, users);
-      saveJson(STORAGE_KEYS.session, newUser.email);
-      enterApp(newUser);
-    } else {
-      const found = users.find(u => u.email === email && u.passwordHash === hashPassword(password));
-      if (!found) {
-        authError.textContent = 'Identifiants incorrects ou compte inexistant. Crée un compte si besoin.';
-        return;
-      }
-      saveJson(STORAGE_KEYS.session, found.email);
-      enterApp(found);
-    }
+  state.commands.push({
+    id: `cmd_${Date.now()}`,
+    name: rawName,
+    reply,
+    vipOnly: false
   });
-}
 
-function enterApp(user) {
-  currentUser = user;
-  authGate.classList.add('hidden');
-  appShell.classList.remove('hidden');
+  document.getElementById('newCmdName').value = '';
+  document.getElementById('newCmdReply').value = '';
+  addHistory(`${user.name} a ajouté la commande ${state.botConfig.prefix}${rawName}.`);
+  saveState();
+  renderAll();
+});
 
-  const isCreator = user.role === 'creator';
-  document.querySelector('#heroUsername').textContent = user.pseudo;
-  document.querySelector('#userAvatarLetter').textContent = user.pseudo.charAt(0).toUpperCase();
+document.getElementById('commandsList').addEventListener('click', (e) => {
+  const btn = e.target.closest('.delete-cmd');
+  if (!btn) return;
+  const item = btn.closest('.quick-item');
+  const cmdId = item?.dataset.cmdId;
+  state.commands = state.commands.filter((c) => c.id !== cmdId);
+  document.getElementById('cmdQuotaAlert').classList.add('hidden');
+  saveState();
+  renderAll();
+});
 
-  const rolePill = document.querySelector('#rolePill');
-  rolePill.textContent = isCreator ? '👑 CRÉATEUR' : 'MEMBRE';
-  rolePill.classList.toggle('creator', isCreator);
+// Simulateur de commandes
+document.getElementById('chatSimForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = document.getElementById('chatInput');
+  const raw = input.value.trim();
+  if (!raw) return;
 
-  const settingsBadge = document.querySelector('#settingsRoleBadge');
-  settingsBadge.textContent = isCreator ? '👑 CRÉATEUR' : 'MEMBRE';
-  settingsBadge.classList.toggle('creator', isCreator);
+  const user = getActiveUser();
+  const prem = isUserPremium(user);
+  const prefix = state.botConfig.prefix;
+  state.chatMessages.push({ author: user.name, text: raw });
 
-  document.querySelector('#settingsAccountName').textContent = user.pseudo;
-  document.querySelector('#settingsAccountEmail').textContent = user.email;
-  document.querySelector('#heroRoleDesc').textContent = isCreator
-    ? `Mode Créateur (${APP_VERSION}) : publie des annonces Mail et pilote le statut de Bot Studio.`
-    : `Crée tes projets, modifie ton code et mets tes bots en ligne (${APP_VERSION}).`;
+  if (raw.startsWith(prefix)) {
+    const cmdName = raw.slice(prefix.length).trim().split(/\s+/)[0].toLowerCase();
+    if (cmdName === 'premium') {
+      state.chatMessages.push({
+        author: state.botConfig.name,
+        text: prem
+          ? `Statut Premium ACTIF pour ${user.name} (${formatExpiry(user)}).`
+          : `Statut Standard pour ${user.name}. Demande au créateur pour obtenir le Premium.`
+      });
+    } else {
+      const found = state.commands.find((c) => c.name === cmdName);
+      if (!found) {
+        state.chatMessages.push({
+          author: state.botConfig.name,
+          text: `Commande inconnue : ${prefix}${cmdName}`
+        });
+      } else if (found.vipOnly && !prem) {
+        state.chatMessages.push({
+          author: state.botConfig.name,
+          text: `🔒 La commande ${prefix}${found.name} est réservée aux membres Premium.`
+        });
+      } else {
+        state.chatMessages.push({
+          author: state.botConfig.name,
+          text: found.reply
+        });
+      }
+    }
+  }
 
-  document.querySelector('#creatorBanner').classList.toggle('hidden', !isCreator);
-  document.querySelector('#mailNewAnnounceBtn').classList.toggle('hidden', !isCreator);
+  input.value = '';
+  saveState();
+  renderStudioBase();
+});
 
-  loadSettings();
-  applyGlobalStatus();
+// Actions Outils Bot Premium
+document.getElementById('btnSaveAccentColor').addEventListener('click', () => {
+  const user = getActiveUser();
+  if (!isUserPremium(user)) return;
+  state.botConfig.v2AccentColor = document.getElementById('v2AccentColorInput').value;
+  addHistory(`${user.name} a modifié la couleur Components V2 (${state.botConfig.v2AccentColor}).`);
+  saveState();
+  renderAll();
+});
+
+document.getElementById('vipModulesList').addEventListener('click', (e) => {
+  const btn = e.target.closest('.toggle-vip-module');
+  if (!btn) return;
+  const user = getActiveUser();
+  if (!isUserPremium(user)) return;
+  const item = btn.closest('.quick-item');
+  const key = item?.dataset.moduleKey;
+  if (!key || !(key in state.vipModules)) return;
+
+  state.vipModules[key] = !state.vipModules[key];
+  saveState();
+  renderVipTools();
+});
+
+document.getElementById('scheduledMsgForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const user = getActiveUser();
+  if (!isUserPremium(user)) return;
+
+  const channel = document.getElementById('schedChannelInput').value.trim();
+  const interval = document.getElementById('schedIntervalSelect').value;
+  const content = document.getElementById('schedContentInput').value.trim();
+  if (!channel || !content) return;
+
+  state.scheduledMessages.push({
+    id: `sched_${Date.now()}`,
+    channel: channel.startsWith('#') ? channel : `#${channel}`,
+    interval,
+    content
+  });
+
+  document.getElementById('schedChannelInput').value = '';
+  document.getElementById('schedContentInput').value = '';
+  addHistory(`${user.name} a programmé une annonce automatique (${interval}).`);
+  saveState();
+  renderAll();
+});
+
+document.getElementById('scheduledList').addEventListener('click', (e) => {
+  const btn = e.target.closest('.delete-sched');
+  if (!btn) return;
+  const user = getActiveUser();
+  if (!isUserPremium(user)) return;
+  const item = btn.closest('.quick-item');
+  const id = item?.dataset.schedId;
+  state.scheduledMessages = state.scheduledMessages.filter((s) => s.id !== id);
+  saveState();
+  renderVipTools();
+});
+
+document.getElementById('btnGenerateExport').addEventListener('click', () => {
+  const user = getActiveUser();
+  if (!isUserPremium(user)) return;
+  const payload = {
+    exportedBy: user.name,
+    exportedAt: new Date().toISOString(),
+    botConfig: state.botConfig,
+    vipModules: state.vipModules,
+    commands: state.commands,
+    scheduledMessages: state.scheduledMessages
+  };
+  document.getElementById('exportJsonPreview').textContent = JSON.stringify(payload, null, 2);
+});
+
+// Gestion Créateur (Cadeaux, prolongations, révocations)
+function extendMember(userId, days) {
+  const creator = getActiveUser();
+  if (creator.role !== 'creator') return;
+  const target = state.users.find((u) => u.id === userId);
+  if (!target) return;
+
+  const base = (isUserPremium(target) && target.premium.expiresAt) ? target.premium.expiresAt : Date.now();
+  target.premium.active = true;
+  target.premium.expiresAt = base + days * DAY_MS;
+  target.premium.giftedBy = creator.name;
+  target.premium.seenBanner = false;
+
+  addHistory(`${creator.name} a prolongé le Premium de ${target.name} de +${days} jours.`);
+  saveState();
   renderAll();
 }
 
-document.querySelector('#logoutBtn').addEventListener('click', () => {
-  stopAllLiveBots();
-  removeStorage(STORAGE_KEYS.session);
-  currentUser = null;
-  appShell.classList.add('hidden');
-  authGate.classList.remove('hidden');
-  authForm.reset();
-});
+function revokeMember(userId) {
+  const creator = getActiveUser();
+  if (creator.role !== 'creator') return;
+  const target = state.users.find((u) => u.id === userId);
+  if (!target) return;
 
-/* STATUT GLOBAL DE L'APPLICATION */
-function applyGlobalStatus() {
-  const status = readStorage(STORAGE_KEYS.globalStatus) || 'operational';
-  const pill = document.querySelector('#globalServiceStatus');
-  const text = document.querySelector('#globalStatusText');
-  const select = document.querySelector('#creatorGlobalStatusSelect');
-  if (select) select.value = status;
+  target.premium.active = false;
+  target.premium.expiresAt = null;
+  target.prefs.theme = 'default';
 
-  pill.classList.remove('online', 'update', 'maintenance');
-  if (status === 'update') {
-    pill.classList.add('update');
-    text.textContent = 'Mise à jour en cours';
-  } else if (status === 'maintenance') {
-    pill.classList.add('maintenance');
-    text.textContent = 'Maintenance programmée';
-  } else {
-    pill.classList.add('online');
-    text.textContent = 'Systèmes opérationnels';
+  addHistory(`${creator.name} a révoqué le Premium de ${target.name}.`);
+  saveState();
+  renderAll();
+}
+
+document.getElementById('creatorQuickActions').addEventListener('click', (e) => {
+  const item = e.target.closest('.quick-item');
+  if (!item) return;
+  const userId = item.dataset.userId;
+  if (e.target.closest('.action-extend')) {
+    extendMember(userId, 30);
+  } else if (e.target.closest('.action-revoke')) {
+    revokeMember(userId);
   }
-}
-
-function setGlobalPlatformStatus(statusValue, showFeedback = false) {
-  if (currentUser?.role !== 'creator') return;
-  writeStorage(STORAGE_KEYS.globalStatus, statusValue);
-  applyGlobalStatus();
-  if (showFeedback) {
-    const fb = document.querySelector('#creatorFeedback');
-    if (fb) fb.textContent = '✅ Statut global mis à jour pour la plateforme.';
-  }
-}
-
-document.querySelector('#creatorGlobalStatusSelect').addEventListener('change', e => {
-  setGlobalPlatformStatus(e.target.value, true);
 });
 
-document.querySelector('#applyCreatorStatusBtn').addEventListener('click', () => {
-  const val = document.querySelector('#creatorGlobalStatusSelect').value;
-  setGlobalPlatformStatus(val, true);
+document.getElementById('activeUserSelect').addEventListener('change', (e) => {
+  state.activeUserId = e.target.value;
+  document.getElementById('cmdQuotaAlert').classList.add('hidden');
+  saveState();
+  renderAll();
 });
 
-document.querySelector('#allBotsOfflineBtn').addEventListener('click', () => {
-  const bots = getUserBots();
-  bots.forEach((b, idx) => {
-    stopLiveBot(getBotSessionId(b));
-    b.online = false;
-    b.connecting = false;
-    b.statusText = 'Hors ligne';
-  });
-  saveUserBots(bots);
-  renderBots();
-});
-
-/* NAVIGATION ONGLETS */
-function switchTab(tabName) {
-  const valid = ['dashboard', 'mail', 'ai', 'settings'];
-  const target = valid.includes(tabName) ? tabName : 'dashboard';
-
-  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === `view-${target}`));
-  document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === target));
-}
-
-document.querySelectorAll('.nav-btn').forEach(btn => {
+document.querySelectorAll('.tab-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
-    switchTab(btn.dataset.tab);
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active');
+    const panel = document.getElementById(`tab-${btn.dataset.tab}`);
+    if (panel) panel.classList.add('active');
   });
 });
 
-document.querySelector('#topMailBtn').addEventListener('click', () => switchTab('mail'));
-document.querySelector('#userChipBtn').addEventListener('click', () => switchTab('settings'));
-
-/* BOTS PAR UTILISATEUR + CONNEXION DISCORD GATEWAY OU MODE ACTIF */
-function userBotsKey() {
-  return `bot_studio_bots_${currentUser.email}`;
-}
-
-function getBotSessionId(bot) {
-  return `${currentUser.email}::${bot.id || bot.name}`;
-}
-
-function getUserBots() {
-  const bots = loadJson(userBotsKey(), []);
-  return bots.map((b, i) => ({
-    id: b.id || `bot_${i}_${b.name}`,
-    name: b.name,
-    language: b.language || 'JavaScript',
-    prefix: b.prefix || '!',
-    template: b.template || 'basic',
-    token: b.token || '',
-    online: Boolean(b.online),
-    connecting: false,
-    discordUser: b.discordUser || '',
-    statusText: b.statusText || (b.online ? 'Actif' : 'Hors ligne'),
-    code: b.code || getTemplateCode(b.language || 'JavaScript', b.prefix || '!', b.template || 'basic')
-  }));
-}
-
-function saveUserBots(bots) {
-  saveJson(userBotsKey(), bots);
-}
-
-function getTemplateCode(language, prefix, template) {
-  const p = prefix || '!';
-  if (language === 'Python') {
-    if (template === 'moderation') {
-      return `import os, discord
-from discord.ext import commands
-
-intents = discord.Intents.default()
-intents.message_content = True
-intents.members = True
-bot = commands.Bot(command_prefix="${p}", intents=intents)
-
-@bot.event
-async def on_ready():
-    print(f"Connecté : {bot.user}")
-
-@bot.command()
-@commands.has_permissions(kick_members=True)
-async def kick(ctx, member: discord.Member, *, reason="Aucune raison"):
-    await member.kick(reason=reason)
-    await ctx.send(f"✅ {member.mention} expulsé ({reason}).")
-
-@bot.command()
-@commands.has_permissions(manage_messages=True)
-async def clear(ctx, amount: int = 5):
-    await ctx.channel.purge(limit=amount + 1)
-    await ctx.send(f"🧹 {amount} messages supprimés.", delete_after=4)
-
-bot.run(os.getenv("DISCORD_TOKEN"))`;
-    }
-    if (template === 'ticket') {
-      return `import os, discord
-from discord.ext import commands
-
-intents = discord.Intents.default()
-intents.message_content = True
-bot = commands.Bot(command_prefix="${p}", intents=intents)
-
-@bot.command()
-async def ticket(ctx):
-    overwrites = {
-        ctx.guild.default_role: discord.PermissionOverwrite(view_channel=False),
-        ctx.author: discord.PermissionOverwrite(view_channel=True, send_messages=True),
-        ctx.guild.me: discord.PermissionOverwrite(view_channel=True, send_messages=True)
-    }
-    ch = await ctx.guild.create_text_channel(f"ticket-{ctx.author.name}", overwrites=overwrites)
-    await ch.send(f"🎟️ Ticket ouvert par {ctx.author.mention} ! Utilise ${p}close pour fermer.")
-
-@bot.command()
-async def close(ctx):
-    if ctx.channel.name.startswith("ticket-"):
-        await ctx.channel.delete()
-
-bot.run(os.getenv("DISCORD_TOKEN"))`;
-    }
-    return `import os, discord
-from discord.ext import commands
-
-intents = discord.Intents.default()
-intents.message_content = True
-bot = commands.Bot(command_prefix="${p}", intents=intents)
-
-@bot.event
-async def on_ready():
-    print(f"Connecté : {bot.user}")
-
-@bot.command()
-async def ping(ctx):
-    await ctx.send(f"🏓 Pong ! ({round(bot.latency * 1000)}ms)")
-
-@bot.command()
-async def aide(ctx):
-    await ctx.send("Commandes disponibles : ${p}ping, ${p}aide")
-
-bot.run(os.getenv("DISCORD_TOKEN"))`;
-  }
-
-  // JavaScript (Discord.js v14)
-  if (template === 'moderation') {
-    return `const { Client, GatewayIntentBits, PermissionFlagsBits } = require('discord.js');
-const PREFIX = '${p}';
-
-const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent]
-});
-
-client.once('clientReady', () => console.log(\`Connecté : \${client.user.tag}\`));
-
-client.on('messageCreate', async (message) => {
-  if (message.author.bot || !message.content.startsWith(PREFIX)) return;
-  const args = message.content.slice(PREFIX.length).trim().split(/\s+/);
-  const cmd = args.shift().toLowerCase();
-
-  if (cmd === 'kick' && message.member.permissions.has(PermissionFlagsBits.KickMembers)) {
-    const target = message.mentions.members.first();
-    if (!target) return message.reply('Mentionne un membre à expulser.');
-    await target.kick(args.join(' ') || 'Modération');
-    message.reply(\`✅ \${target.user.tag} a été expulsé.\`);
-  }
-
-  if (cmd === 'clear' && message.member.permissions.has(PermissionFlagsBits.ManageMessages)) {
-    const count = Math.min(Math.max(parseInt(args[0], 10) || 5, 1), 50);
-    await message.channel.bulkDelete(count, true);
-    const msg = await message.channel.send(\`🧹 \${count} messages supprimés.\`);
-    setTimeout(() => msg.delete().catch(() => {}), 3000);
-  }
-});
-
-client.login(process.env.DISCORD_TOKEN);`;
-  }
-
-  if (template === 'ticket') {
-    return `const { Client, GatewayIntentBits, ChannelType, PermissionFlagsBits } = require('discord.js');
-const PREFIX = '${p}';
-
-const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent]
-});
-
-client.once('clientReady', () => console.log(\`Connecté : \${client.user.tag}\`));
-
-client.on('messageCreate', async (message) => {
-  if (message.author.bot || !message.content.startsWith(PREFIX)) return;
-  const cmd = message.content.slice(PREFIX.length).trim().split(/\s+/)[0].toLowerCase();
-
-  if (cmd === 'ticket') {
-    const ch = await message.guild.channels.create({
-      name: \`ticket-\${message.author.username}\`,
-      type: ChannelType.GuildText,
-      permissionOverwrites: [
-        { id: message.guild.id, deny: [PermissionFlagsBits.ViewChannel] },
-        { id: message.author.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages] },
-        { id: client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages] }
-      ]
-    });
-    ch.send(\`🎟️ Bonjour \${message.author}, ton ticket est prêt ! Tape \${PREFIX}close pour fermer.\`);
-  }
-
-  if (cmd === 'close' && message.channel.name.startsWith('ticket-')) {
-    await message.channel.delete();
-  }
-});
-
-client.login(process.env.DISCORD_TOKEN);`;
-  }
-
-  return `const { Client, GatewayIntentBits } = require('discord.js');
-const PREFIX = '${p}';
-
-const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent]
-});
-
-client.once('clientReady', () => {
-  console.log(\`Connecté : \${client.user.tag}\`);
-});
-
-client.on('messageCreate', (message) => {
-  if (message.author.bot || !message.content.startsWith(PREFIX)) return;
-  const cmd = message.content.slice(PREFIX.length).trim().split(/\s+/)[0].toLowerCase();
-
-  if (cmd === 'ping') message.reply(\`🏓 Pong ! (\${Math.round(client.ws.ping)}ms)\`);
-  if (cmd === 'aide') message.reply(\`Commandes : \${PREFIX}ping, \${PREFIX}aide\`);
-});
-
-client.login(process.env.DISCORD_TOKEN);`;
-}
-
-function stopLiveBot(sessionId) {
-  const sess = liveBotSessions[sessionId];
-  if (sess) {
-    if (sess.heartbeat) clearInterval(sess.heartbeat);
-    if (sess.socket && sess.socket.readyState <= 1) {
-      try { sess.socket.close(1000, 'Arrêté depuis Bot Studio'); } catch {}
-    }
-    delete liveBotSessions[sessionId];
-  }
-}
-
-function stopAllLiveBots() {
-  Object.keys(liveBotSessions).forEach(stopLiveBot);
-}
-
-/* Connexion réelle au Discord Gateway WebSocket si un token est fourni, sinon activation locale */
-function startBotOnline(index, onStatusUpdate) {
-  const bots = getUserBots();
-  const bot = bots[index];
-  if (!bot) return;
-
-  const sessionId = getBotSessionId(bot);
-  stopLiveBot(sessionId);
-
-  const cleanToken = (bot.token || '').trim();
-  if (!cleanToken) {
-    bot.online = true;
-    bot.connecting = false;
-    bot.statusText = 'En ligne (mode actif local)';
-    saveUserBots(bots);
-    renderBots();
-    if (onStatusUpdate) onStatusUpdate('🟢 Bot passé en ligne (mode actif local). Ajoute un Token pour connecter directement à Discord.');
-    return;
-  }
-
-  bot.connecting = true;
-  bot.statusText = 'Connexion à Discord...';
-  saveUserBots(bots);
-  renderBots();
-  if (onStatusUpdate) onStatusUpdate('⏳ Connexion au Discord Gateway en cours...');
-
-  try {
-    const ws = new WebSocket('wss://gateway.discord.gg/?v=10&encoding=json');
-    let heartbeatTimer = null;
-    let seq = null;
-    let settled = false;
-
-    const failTimer = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        stopLiveBot(sessionId);
-        const current = getUserBots();
-        if (current[index]) {
-          current[index].online = true;
-          current[index].connecting = false;
-          current[index].statusText = 'En ligne (réseau bloqué — mode actif)';
-          saveUserBots(current);
-          renderBots();
-        }
-        if (onStatusUpdate) onStatusUpdate('⚠️ Gateway non joignable depuis ce réseau : bot marqué En ligne en mode actif.');
-      }
-    }, 6000);
-
-    ws.onmessage = event => {
-      let payload;
-      try { payload = JSON.parse(event.data); } catch { return; }
-      if (payload.s !== null && payload.s !== undefined) seq = payload.s;
-
-      if (payload.op === 10) {
-        const interval = payload.d?.heartbeat_interval || 41250;
-        heartbeatTimer = setInterval(() => {
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ op: 1, d: seq }));
-          }
-        }, interval);
-
-        ws.send(JSON.stringify({
-          op: 2,
-          d: {
-            token: cleanToken,
-            intents: 513,
-            properties: { os: 'web', browser: 'bot-studio', device: 'bot-studio' }
-          }
-        }));
-      } else if (payload.op === 0 && payload.t === 'READY') {
-        settled = true;
-        clearTimeout(failTimer);
-        const tag = payload.d?.user ? `${payload.d.user.username}#${payload.d.user.discriminator || '0'}` : bot.name;
-        const current = getUserBots();
-        if (current[index]) {
-          current[index].online = true;
-          current[index].connecting = false;
-          current[index].discordUser = tag;
-          current[index].statusText = `En ligne sur Discord (${tag})`;
-          saveUserBots(current);
-          renderBots();
-        }
-        if (onStatusUpdate) onStatusUpdate(`✅ Connecté en direct sur Discord : ${tag}`);
-      } else if (payload.op === 9) {
-        settled = true;
-        clearTimeout(failTimer);
-        stopLiveBot(sessionId);
-        const current = getUserBots();
-        if (current[index]) {
-          current[index].online = false;
-          current[index].connecting = false;
-          current[index].statusText = 'Token invalide ou refusé par Discord';
-          saveUserBots(current);
-          renderBots();
-        }
-        if (onStatusUpdate) onStatusUpdate('❌ Connexion refusée par Discord : vérifie le Token du bot.');
-      }
-    };
-
-    ws.onclose = e => {
-      clearTimeout(failTimer);
-      if (heartbeatTimer) clearInterval(heartbeatTimer);
-      delete liveBotSessions[sessionId];
-      if (!settled && e.code === 4004) {
-        settled = true;
-        const current = getUserBots();
-        if (current[index]) {
-          current[index].online = false;
-          current[index].connecting = false;
-          current[index].statusText = 'Token Discord invalide (4004)';
-          saveUserBots(current);
-          renderBots();
-        }
-        if (onStatusUpdate) onStatusUpdate('❌ Token Discord invalide (code 4004).');
-      }
-    };
-
-    ws.onerror = () => {
-      clearTimeout(failTimer);
-    };
-
-    liveBotSessions[sessionId] = { socket: ws, heartbeat: heartbeatTimer };
-  } catch {
-    const current = getUserBots();
-    if (current[index]) {
-      current[index].online = true;
-      current[index].connecting = false;
-      current[index].statusText = 'En ligne (mode actif)';
-      saveUserBots(current);
-      renderBots();
-    }
-    if (onStatusUpdate) onStatusUpdate('🟢 Bot passé en ligne.');
-  }
-}
-
-function stopBotProject(index, onStatusUpdate) {
-  const bots = getUserBots();
-  const bot = bots[index];
-  if (!bot) return;
-  stopLiveBot(getBotSessionId(bot));
-  bot.online = false;
-  bot.connecting = false;
-  bot.statusText = 'Hors ligne';
-  saveUserBots(bots);
-  renderBots();
-  if (onStatusUpdate) onStatusUpdate('⏹ Bot mis hors ligne.');
-}
-
-function renderBots() {
-  const bots = getUserBots();
-  const list = document.querySelector('#botList');
-  document.querySelector('#projectCount').textContent = bots.length;
-  document.querySelector('#onlineCount').textContent = bots.filter(b => b.online).length;
-
-  const hasKey = Boolean(readStorage(STORAGE_KEYS.apiKey)?.trim());
-  document.querySelector('#aiStatusText').textContent = hasKey ? 'IA connectée' : 'Mode démo IA';
-
-  if (!bots.length) {
-    list.innerHTML = `
-      <div class="empty">
-        <div class="empty-icon">⌘</div>
-        <b>Aucun bot pour le moment</b>
-        <p>Clique sur « ＋ Nouveau bot » pour créer ton projet, écrire ton code et le mettre en ligne.</p>
-      </div>`;
-    return;
-  }
-
-  list.innerHTML = bots.map((bot, idx) => {
-    const stateClass = bot.connecting ? 'connecting' : (bot.online ? 'online' : '');
-    const stateLabel = bot.connecting ? 'Connexion...' : (bot.online ? '● En ligne' : '○ Hors ligne');
-    const tokenInfo = bot.token ? 'Token configuré' : 'Sans token';
-    return `
-      <article class="bot-card">
-        <div class="bot-symbol">⌘</div>
-        <div class="bot-info">
-          <b>${escapeHtml(bot.name)}</b>
-          <small>${escapeHtml(bot.language)} · Préfixe <code>${escapeHtml(bot.prefix)}</code> · ${tokenInfo}</small>
-          <div class="bot-status-line">${escapeHtml(bot.statusText || (bot.online ? 'En ligne' : 'Hors ligne'))}</div>
-        </div>
-        <div class="bot-actions">
-          <button type="button" class="code-btn" data-edit="${idx}">Code & Token</button>
-          <button type="button" class="bot-state ${stateClass}" data-toggle="${idx}">${stateLabel}</button>
-          <button type="button" class="del-btn" data-delete="${idx}" aria-label="Supprimer">✕</button>
-        </div>
-      </article>`;
-  }).join('');
-}
-
-function syncModalBotState(index) {
-  const bots = getUserBots();
-  const bot = bots[index];
-  if (!bot) return;
-  document.querySelector('#modalBotTitle').textContent = bot.name;
-  document.querySelector('#modalBotBadge').textContent = `${bot.language} · Préfixe ${bot.prefix}`;
-  const pill = document.querySelector('#modalLivePill');
-  pill.textContent = bot.online ? '● En ligne' : '○ Hors ligne';
-  pill.className = `meta-pill ${bot.online ? 'status-on' : 'status-off'}`;
-  document.querySelector('#modalToggleOnlineBtn').textContent = bot.online ? 'Mettre hors ligne' : 'Mettre en ligne';
-}
-
-document.querySelector('#botList').addEventListener('click', e => {
-  const bots = getUserBots();
-  const toggleIdx = e.target.closest('[data-toggle]')?.dataset.toggle;
-  const deleteIdx = e.target.closest('[data-delete]')?.dataset.delete;
-  const editIdx = e.target.closest('[data-edit]')?.dataset.edit;
-
-  if (toggleIdx !== undefined) {
-    const i = Number(toggleIdx);
-    if (bots[i].online) stopBotProject(i);
-    else startBotOnline(i);
-  } else if (deleteIdx !== undefined) {
-    const i = Number(deleteIdx);
-    stopLiveBot(getBotSessionId(bots[i]));
-    bots.splice(i, 1);
-    saveUserBots(bots);
-    renderBots();
-  } else if (editIdx !== undefined) {
-    activeEditIndex = Number(editIdx);
-    const bot = bots[activeEditIndex];
-    document.querySelector('#modalBotToken').value = bot.token || '';
-    document.querySelector('#botScriptEditor').value = bot.code || getTemplateCode(bot.language, bot.prefix, bot.template);
-    document.querySelector('#modalBotLog').textContent = '';
-    syncModalBotState(activeEditIndex);
-    openDialogSafe(document.querySelector('#codeModal'));
-  }
-});
-
-document.querySelector('#newBotBtn').addEventListener('click', () => {
-  document.querySelector('#botForm').reset();
-  document.querySelector('#botPrefix').value = '!';
-  document.querySelector('#botFormError').textContent = '';
-  openDialogSafe(document.querySelector('#botDialog'));
-});
-document.querySelector('#closeDialogBtn').addEventListener('click', () => closeDialogSafe(document.querySelector('#botDialog')));
-
-document.querySelector('#botForm').addEventListener('submit', e => {
+document.getElementById('giftForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const errEl = document.querySelector('#botFormError');
-  errEl.textContent = '';
-  const name = document.querySelector('#botName').value.trim();
-  const language = document.querySelector('#botLanguage').value;
-  const prefix = document.querySelector('#botPrefix').value.trim() || '!';
-  const template = document.querySelector('#botTemplate').value;
-  const token = document.querySelector('#botTokenInput').value.trim();
-  if (!name) {
-    errEl.textContent = 'Entre un nom pour ton bot.';
-    return;
-  }
+  const creator = getActiveUser();
+  if (creator.role !== 'creator') return;
 
-  const bots = getUserBots();
-  bots.push({
-    id: `bot_${Date.now()}`,
+  const targetId = document.getElementById('targetMemberSelect').value;
+  const durationVal = document.getElementById('durationSelect').value;
+  const message = document.getElementById('giftMessageInput').value.trim();
+  const target = state.users.find((u) => u.id === targetId);
+  if (!target) return;
+
+  const expiresAt = durationVal === 'perm' ? null : Date.now() + Number(durationVal) * DAY_MS;
+  const label = durationVal === 'perm' ? 'Permanent' : `${durationVal} jours`;
+
+  target.premium = {
+    active: true,
+    expiresAt,
+    giftedBy: creator.name,
+    message,
+    seenBanner: false
+  };
+
+  addHistory(`${creator.name} a offert le Premium (${label}) à ${target.name}${message ? ` — « ${message} »` : ''}.`);
+  document.getElementById('giftMessageInput').value = '';
+  saveState();
+  renderAll();
+});
+
+document.querySelectorAll('.theme-choice').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const user = getActiveUser();
+    if (!isUserPremium(user)) return;
+    user.prefs.theme = btn.dataset.setTheme;
+    saveState();
+    renderAll();
+  });
+});
+
+document.querySelectorAll('.badge-opt').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const user = getActiveUser();
+    if (!isUserPremium(user)) return;
+    user.prefs.badge = btn.dataset.badge;
+    saveState();
+    renderAll();
+  });
+});
+
+document.getElementById('btnGenerateToken').addEventListener('click', () => {
+  const user = getActiveUser();
+  if (!isUserPremium(user)) return;
+  const rand = () => Math.random().toString(36).substring(2, 6).toUpperCase();
+  const cleanPrefix = (user.name.replace(/[^a-zA-Z]/g, '').toUpperCase() || 'VIP').slice(0, 4).padEnd(4, 'X');
+  user.prefs.token = `VIP-${cleanPrefix}-${rand()}-${rand()}`;
+  saveState();
+  renderAll();
+});
+
+// Modale ajout membre
+const modal = document.getElementById('addMemberModal');
+const newMemberInput = document.getElementById('newMemberName');
+
+function openMemberModal() {
+  modal.classList.remove('hidden');
+  newMemberInput.focus();
+}
+
+function closeMemberModal() {
+  modal.classList.add('hidden');
+  newMemberInput.value = '';
+}
+
+document.getElementById('btnOpenAddMember').addEventListener('click', openMemberModal);
+document.getElementById('btnCloseModal').addEventListener('click', closeMemberModal);
+
+modal.addEventListener('click', (e) => {
+  if (e.target === modal) closeMemberModal();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+    closeMemberModal();
+  }
+});
+
+document.getElementById('addMemberForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = newMemberInput.value.trim();
+  if (!name) return;
+
+  const newUser = {
+    id: `u_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
     name,
-    language,
-    prefix,
-    template,
-    token,
-    online: false,
-    statusText: 'Hors ligne',
-    code: getTemplateCode(language, prefix, template)
-  });
-  saveUserBots(bots);
-  closeDialogSafe(document.querySelector('#botDialog'));
-  renderBots();
-});
-
-document.querySelector('#closeCodeModalBtn').addEventListener('click', () => closeDialogSafe(document.querySelector('#codeModal')));
-
-document.querySelector('#saveBotCodeBtn').addEventListener('click', () => {
-  if (activeEditIndex === null) return;
-  const bots = getUserBots();
-  bots[activeEditIndex].code = document.querySelector('#botScriptEditor').value;
-  bots[activeEditIndex].token = document.querySelector('#modalBotToken').value.trim();
-  saveUserBots(bots);
-  renderBots();
-  syncModalBotState(activeEditIndex);
-  document.querySelector('#modalBotLog').textContent = '✅ Code et Token enregistrés.';
-});
-
-document.querySelector('#modalToggleOnlineBtn').addEventListener('click', () => {
-  if (activeEditIndex === null) return;
-  const bots = getUserBots();
-  bots[activeEditIndex].code = document.querySelector('#botScriptEditor').value;
-  bots[activeEditIndex].token = document.querySelector('#modalBotToken').value.trim();
-  saveUserBots(bots);
-
-  const logEl = document.querySelector('#modalBotLog');
-  if (bots[activeEditIndex].online) {
-    stopBotProject(activeEditIndex, msg => { logEl.textContent = msg; });
-  } else {
-    startBotOnline(activeEditIndex, msg => { logEl.textContent = msg; });
-  }
-  syncModalBotState(activeEditIndex);
-});
-
-document.querySelector('#downloadBotFileBtn').addEventListener('click', () => {
-  if (activeEditIndex === null) return;
-  const bots = getUserBots();
-  const bot = bots[activeEditIndex];
-  const content = document.querySelector('#botScriptEditor').value || '';
-  const ext = bot.language === 'Python' ? 'py' : 'js';
-  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = ext === 'py' ? 'bot.py' : 'index.js';
-  a.click();
-  URL.revokeObjectURL(url);
-  document.querySelector('#modalBotLog').textContent = `📥 Fichier ${a.download} téléchargé.`;
-});
-
-document.querySelector('#sendToAiBtn').addEventListener('click', () => {
-  if (activeEditIndex === null) return;
-  const bots = getUserBots();
-  const bot = bots[activeEditIndex];
-  const currentCode = document.querySelector('#botScriptEditor').value;
-  bot.code = currentCode;
-  bot.token = document.querySelector('#modalBotToken').value.trim();
-  saveUserBots(bots);
-  closeDialogSafe(document.querySelector('#codeModal'));
-  document.querySelector('#codeLang').value = bot.language === 'Python' ? 'Python (discord.py)' : 'JavaScript (Discord.js v14)';
-  document.querySelector('#codeInput').value = currentCode;
-  switchTab('ai');
-});
-
-/* BOÎTE MAIL & DIFFUSION CRÉATEUR */
-function getReadMailIds() {
-  return loadJson(`${STORAGE_KEYS.readMail}_${currentUser.email}`, []);
-}
-
-function setReadMailIds(ids) {
-  saveJson(`${STORAGE_KEYS.readMail}_${currentUser.email}`, ids);
-}
-
-async function fetchAnnouncements() {
-  const sbUrl = readStorage(STORAGE_KEYS.sbUrl)?.trim();
-  const sbKey = readStorage(STORAGE_KEYS.sbKey)?.trim();
-  if (sbUrl && sbKey) {
-    try {
-      const res = await fetch(`${sbUrl}/rest/v1/announcements?select=*&order=created_at.desc`, {
-        headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}` }
-      });
-      if (res.ok) {
-        const rows = await res.json();
-        if (Array.isArray(rows) && rows.length) {
-          saveJson(STORAGE_KEYS.mail, rows);
-          return rows;
-        }
-      }
-    } catch {}
-  }
-  return loadJson(STORAGE_KEYS.mail, []);
-}
-
-async function renderMail() {
-  const mails = await fetchAnnouncements();
-  const readIds = getReadMailIds();
-  const unreadCount = mails.filter(m => !readIds.includes(m.id)).length;
-
-  document.querySelector('#mailCount').textContent = mails.length;
-  document.querySelector('#mailUnreadHint').textContent = `${unreadCount} non lu${unreadCount > 1 ? 's' : ''}`;
-
-  const topBadge = document.querySelector('#topUnreadBadge');
-  const navDot = document.querySelector('#navMailDot');
-  topBadge.textContent = unreadCount;
-  topBadge.classList.toggle('hidden', unreadCount === 0);
-  navDot.classList.toggle('hidden', unreadCount === 0);
-
-  const mailList = document.querySelector('#mailList');
-  if (!mails.length) {
-    mailList.innerHTML = `<div class="empty"><div class="empty-icon">✉</div><b>Boîte Mail vide</b><p>Aucune annonce envoyée par le créateur pour le moment.</p></div>`;
-    return;
-  }
-
-  const isCreator = currentUser?.role === 'creator';
-  mailList.innerHTML = mails.map(m => {
-    const isUnread = !readIds.includes(m.id);
-    return `
-      <article class="mail-card ${isUnread ? 'unread' : ''}" data-mail-id="${escapeHtml(m.id)}">
-        <div class="mail-top">
-          <span class="mail-cat">${escapeHtml(m.category || 'Annonce')}</span>
-          <span class="mail-date">${escapeHtml(m.date || '')}</span>
-        </div>
-        <h3>${escapeHtml(m.subject)}</h3>
-        <p>${escapeHtml(m.body)}</p>
-        <div class="mail-foot">
-          <span>De : <strong>${escapeHtml(m.author || 'Hayden · Créateur')}</strong></span>
-          <div class="btn-row" style="margin-top:0">
-            ${isUnread ? `<button type="button" class="code-btn" data-read-mail="${escapeHtml(m.id)}">Marquer lu</button>` : '<span>✓ Lu</span>'}
-            ${isCreator ? `<button type="button" class="del-btn" data-del-mail="${escapeHtml(m.id)}">Supprimer</button>` : ''}
-          </div>
-        </div>
-      </article>`;
-  }).join('');
-}
-
-document.querySelector('#mailList').addEventListener('click', e => {
-  const readId = e.target.closest('[data-read-mail]')?.dataset.readMail;
-  const delId = e.target.closest('[data-del-mail]')?.dataset.delMail;
-
-  if (readId) {
-    const readIds = getReadMailIds();
-    if (!readIds.includes(readId)) {
-      readIds.push(readId);
-      setReadMailIds(readIds);
-      renderMail();
-    }
-  } else if (delId && currentUser?.role === 'creator') {
-    const mails = loadJson(STORAGE_KEYS.mail, []).filter(m => m.id !== delId);
-    saveJson(STORAGE_KEYS.mail, mails);
-    renderMail();
-  }
-});
-
-document.querySelector('#refreshMailBtn').addEventListener('click', () => {
-  renderMail();
-});
-
-document.querySelector('#markAllReadBtn').addEventListener('click', () => {
-  const mails = loadJson(STORAGE_KEYS.mail, []);
-  setReadMailIds(mails.map(m => m.id));
-  renderMail();
-});
-
-function openBroadcastModal() {
-  if (currentUser?.role !== 'creator') return;
-  document.querySelector('#broadcastForm').reset();
-  document.querySelector('#broadcastError').textContent = '';
-  openDialogSafe(document.querySelector('#broadcastDialog'));
-}
-
-document.querySelector('#openBroadcastBtn').addEventListener('click', openBroadcastModal);
-document.querySelector('#mailNewAnnounceBtn').addEventListener('click', openBroadcastModal);
-document.querySelector('#closeBroadcastBtn').addEventListener('click', () => closeDialogSafe(document.querySelector('#broadcastDialog')));
-
-document.querySelector('#broadcastForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  if (currentUser?.role !== 'creator') return;
-
-  const errEl = document.querySelector('#broadcastError');
-  errEl.textContent = '';
-  const category = document.querySelector('#mailCategory').value;
-  const subject = document.querySelector('#mailSubject').value.trim();
-  const body = document.querySelector('#mailBody').value.trim();
-  if (!subject || !body) {
-    errEl.textContent = 'Remplis le titre et le contenu de l’annonce.';
-    return;
-  }
-
-  const newMsg = {
-    id: 'mail_' + Date.now(),
-    category,
-    subject,
-    body,
-    author: `${currentUser.pseudo} · Créateur`,
-    date: new Date().toLocaleDateString('fr-FR')
+    role: 'member',
+    premium: { active: false, expiresAt: null, giftedBy: null, message: '', seenBanner: true },
+    prefs: { theme: 'default', badge: '⭐', token: '' }
   };
 
-  const mails = loadJson(STORAGE_KEYS.mail, []);
-  mails.unshift(newMsg);
-  saveJson(STORAGE_KEYS.mail, mails);
-
-  const sbUrl = readStorage(STORAGE_KEYS.sbUrl)?.trim();
-  const sbKey = readStorage(STORAGE_KEYS.sbKey)?.trim();
-  if (sbUrl && sbKey) {
-    try {
-      await fetch(`${sbUrl}/rest/v1/announcements`, {
-        method: 'POST',
-        headers: {
-          apikey: sbKey,
-          Authorization: `Bearer ${sbKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(newMsg)
-      });
-    } catch {}
-  }
-
-  closeDialogSafe(document.querySelector('#broadcastDialog'));
-  switchTab('mail');
-  renderMail();
+  state.users.push(newUser);
+  state.activeUserId = newUser.id;
+  addHistory(`Nouveau membre créé : ${name}.`);
+  closeMemberModal();
+  saveState();
+  renderAll();
 });
 
-/* RÉGLAGES */
-function loadSettings() {
-  document.querySelector('#apiKeyInput').value = readStorage(STORAGE_KEYS.apiKey) || '';
-  document.querySelector('#aiProvider').value = readStorage(STORAGE_KEYS.provider) || 'openrouter';
-  document.querySelector('#modelInput').value = readStorage(STORAGE_KEYS.model) || '';
-  document.querySelector('#supabaseUrlInput').value = readStorage(STORAGE_KEYS.sbUrl) || '';
-  document.querySelector('#supabaseKeyInput').value = readStorage(STORAGE_KEYS.sbKey) || '';
-}
-
-document.querySelector('#settingsForm').addEventListener('submit', e => {
-  e.preventDefault();
-  const key = document.querySelector('#apiKeyInput').value.trim();
-  const provider = document.querySelector('#aiProvider').value;
-  const model = document.querySelector('#modelInput').value.trim();
-  const sbUrl = document.querySelector('#supabaseUrlInput').value.trim();
-  const sbKey = document.querySelector('#supabaseKeyInput').value.trim();
-
-  if (key) writeStorage(STORAGE_KEYS.apiKey, key);
-  else removeStorage(STORAGE_KEYS.apiKey);
-
-  writeStorage(STORAGE_KEYS.provider, provider);
-  writeStorage(STORAGE_KEYS.model, model);
-  if (sbUrl) writeStorage(STORAGE_KEYS.sbUrl, sbUrl); else removeStorage(STORAGE_KEYS.sbUrl);
-  if (sbKey) writeStorage(STORAGE_KEYS.sbKey, sbKey); else removeStorage(STORAGE_KEYS.sbKey);
-
-  document.querySelector('#settingsFeedback').textContent = 'Configuration enregistrée.';
-  renderBots();
-  renderMail();
-});
-
-document.querySelector('#resetSettingsBtn').addEventListener('click', () => {
-  removeStorage(STORAGE_KEYS.apiKey);
-  removeStorage(STORAGE_KEYS.provider);
-  removeStorage(STORAGE_KEYS.model);
-  removeStorage(STORAGE_KEYS.sbUrl);
-  removeStorage(STORAGE_KEYS.sbKey);
-  loadSettings();
-  document.querySelector('#settingsFeedback').textContent = 'Paramètres réinitialisés.';
-  renderBots();
-  renderMail();
-});
-
-document.querySelector('#forceRefreshAppBtn').addEventListener('click', async () => {
+document.getElementById('btnResetDemo').addEventListener('click', () => {
   try {
-    if ('serviceWorker' in navigator) {
-      const regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map(r => r.unregister()));
-    }
-    if ('caches' in window) {
-      const keys = await caches.keys();
-      await Promise.all(keys.map(k => caches.delete(k)));
-    }
-  } catch {}
-  const baseUrl = `${window.location.pathname}?v=${Date.now()}`;
-  window.location.replace(baseUrl);
-});
-
-/* CORRECTEUR & GÉNÉRATEUR IA */
-document.querySelector('#loadSampleBtn').addEventListener('click', () => {
-  document.querySelector('#aiFeedback').textContent = '';
-  document.querySelector('#aiMode').value = 'fix';
-  document.querySelector('#codeLang').value = 'JavaScript (Discord.js v14)';
-  document.querySelector('#errorLog').value = 'ReferenceError: client is not defined';
-  document.querySelector('#codeInput').value = `const { Client, GatewayIntentBits } = require('discord.js');
-
-client.on('messageCreate', (message) => {
-  if (message.content === '!ping') message.reply('Pong!');
-});
-
-login(process.env.DISCORD_TOKEN);`;
-});
-
-document.querySelector('#clearAiBtn').addEventListener('click', () => {
-  document.querySelector('#codeInput').value = '';
-  document.querySelector('#errorLog').value = '';
-  document.querySelector('#aiFeedback').textContent = '';
-  document.querySelector('#aiResultBox').classList.add('hidden');
-});
-
-function localFallbackFix(lang, code, errorLog) {
-  const issues = [];
-  let fixed = code;
-  if (lang.includes('JavaScript') || lang.includes('Node')) {
-    if (!/new\s+Client\s*\(/.test(fixed) && /client\./.test(fixed)) {
-      issues.push('Initialisation de `Client` ajoutée.');
-      fixed = `const { Client, GatewayIntentBits } = require('discord.js');
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent] });
-
-` + fixed;
-    }
-    if (/\blogin\s*\(/.test(fixed) && !/client\.login\s*\(/.test(fixed)) {
-      issues.push('Appel `login(...)` remplacé par `client.login(...)`.');
-      fixed = fixed.replace(/\blogin\s*\(/g, 'client.login(');
-    }
-  }
-  return [
-    '[Mode local — ajoute une clé API gratuite OpenRouter ou Groq dans Compte pour débloquer l’IA complète]',
-    errorLog ? `Erreur / Consigne : ${errorLog}` : null,
-    issues.length ? `Corrections :\n- ${issues.join('\n- ')}` : null,
-    `\n\`\`\`\n${fixed}\n\`\`\``
-  ].filter(Boolean).join('\n\n');
-}
-
-async function callAiFixer({ mode, lang, provider, customModel, apiKey, code, errorLog }) {
-  const chosenProvider = provider || readStorage(STORAGE_KEYS.provider) || 'openrouter';
-  const model = customModel || (chosenProvider === 'groq' ? 'llama-3.3-70b-versatile' : 'openrouter/free');
-  const endpoint = chosenProvider === 'groq'
-    ? 'https://api.groq.com/openai/v1/chat/completions'
-    : 'https://openrouter.ai/api/v1/chat/completions';
-
-  const modeInstruction = {
-    fix: 'Corrige tous les bugs et erreurs, rends le code 100 % fonctionnel.',
-    generate: 'Génère un code complet, propre et immédiatement exécutable.',
-    optimize: 'Optimise, sécurise et modernise le code.'
-  }[mode] || 'Corrige le code.';
-
-  const headers = {
-    'Authorization': `Bearer ${apiKey}`,
-    'Content-Type': 'application/json'
-  };
-  if (chosenProvider === 'openrouter') {
-    headers['HTTP-Referer'] = window.location.origin;
-    headers['X-Title'] = 'Bot Studio';
-  }
-
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      model,
-      temperature: 0.2,
-      messages: [
-        { role: 'system', content: `Tu es un expert en bots Discord (${lang}). ${modeInstruction} Explique brièvement puis donne le code complet dans un bloc de code.` },
-        { role: 'user', content: `Langage : ${lang}\n${errorLog ? 'Erreur/Consigne : ' + errorLog + '\n' : ''}Code :\n\`\`\`\n${code}\n\`\`\`` }
-      ]
-    })
-  });
-
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error?.message || `Erreur API (${res.status})`);
-  return data?.choices?.[0]?.message?.content || 'Réponse vide.';
-}
-
-document.querySelector('#aiFixForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  const feedbackEl = document.querySelector('#aiFeedback');
-  feedbackEl.textContent = '';
-
-  const mode = document.querySelector('#aiMode').value;
-  const lang = document.querySelector('#codeLang').value;
-  const provider = document.querySelector('#aiProvider').value;
-  const customModel = document.querySelector('#modelInput').value.trim();
-  const errorLog = document.querySelector('#errorLog').value.trim();
-  const code = document.querySelector('#codeInput').value.trim();
-  if (!code) {
-    feedbackEl.textContent = 'Colle un code ou clique sur « Exemple bug » avant de lancer l’IA.';
-    return;
-  }
-
-  const btn = document.querySelector('#fixCodeBtn');
-  const box = document.querySelector('#aiResultBox');
-  const out = document.querySelector('#aiOutput');
-  const apiKey = readStorage(STORAGE_KEYS.apiKey)?.trim();
-
-  btn.disabled = true;
-  btn.textContent = 'Traitement IA...';
-  box.classList.remove('hidden');
-  out.textContent = 'Analyse en cours...';
-
-  try {
-    out.textContent = apiKey
-      ? await callAiFixer({ mode, lang, provider, customModel, apiKey, code, errorLog })
-      : localFallbackFix(lang, code, errorLog);
-  } catch (err) {
-    out.textContent = `Erreur : ${err.message}\n\n${localFallbackFix(lang, code, errorLog)}`;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "✦ Lancer l'IA";
-  }
-});
-
-function extractCodeBlock(text) {
-  const match = text.match(/```[a-zA-Z0-9_-]*\n([\s\S]*?)```/);
-  return match ? match[1].trim() : text.trim();
-}
-
-async function copyTextSafe(text) {
-  if (!text) return false;
-  try {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {}
-  try {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    return true;
+    localStorage.removeItem(STORAGE_KEY);
   } catch {
-    return false;
+    // Ignore
   }
-}
-
-document.querySelector('#copyCodeOnlyBtn').addEventListener('click', async () => {
-  const txt = document.querySelector('#aiOutput').textContent;
-  if (!txt) return;
-  const ok = await copyTextSafe(extractCodeBlock(txt));
-  const btn = document.querySelector('#copyCodeOnlyBtn');
-  btn.textContent = ok ? 'Code copié !' : 'Copie impossible';
-  setTimeout(() => { btn.textContent = 'Copier le code'; }, 1400);
+  state = createInitialState();
+  saveState();
+  renderAll();
 });
 
-document.querySelector('#copyResultBtn').addEventListener('click', async () => {
-  const txt = document.querySelector('#aiOutput').textContent;
-  if (!txt) return;
-  const ok = await copyTextSafe(txt);
-  const btn = document.querySelector('#copyResultBtn');
-  btn.textContent = ok ? 'Copié !' : 'Copie impossible';
-  setTimeout(() => { btn.textContent = 'Tout copier'; }, 1400);
-});
-
-document.querySelector('#downloadResultBtn').addEventListener('click', () => {
-  const txt = document.querySelector('#aiOutput').textContent;
-  if (!txt) return;
-  const ext = document.querySelector('#codeLang').value.includes('Python') ? 'py' : 'js';
-  const blob = new Blob([extractCodeBlock(txt)], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = ext === 'py' ? 'bot.py' : 'index.js';
-  a.click();
-  URL.revokeObjectURL(url);
-});
-
-document.querySelector('#saveAiToBotBtn').addEventListener('click', () => {
-  if (!currentUser) return;
-  const txt = document.querySelector('#aiOutput').textContent;
-  if (!txt) return;
-  const extracted = extractCodeBlock(txt);
-  const isPy = document.querySelector('#codeLang').value.includes('Python');
-  const bots = getUserBots();
-  const targetIdx = bots.findIndex(b => (b.language === 'Python') === isPy);
-  if (targetIdx >= 0) {
-    bots[targetIdx].code = extracted;
-    saveUserBots(bots);
-    renderBots();
-    document.querySelector('#aiFeedback').textContent = `✅ Code enregistré dans le bot « ${bots[targetIdx].name} ».`;
-  } else {
-    bots.push({
-      id: `bot_${Date.now()}`,
-      name: isPy ? 'Bot IA Python' : 'Bot IA JavaScript',
-      language: isPy ? 'Python' : 'JavaScript',
-      prefix: '!',
-      template: 'basic',
-      token: '',
-      online: false,
-      statusText: 'Hors ligne',
-      code: extracted
-    });
-    saveUserBots(bots);
-    renderBots();
-    document.querySelector('#aiFeedback').textContent = '✅ Nouveau bot créé avec le code IA.';
-  }
-});
-
-function renderAll() {
-  renderBots();
-  renderMail();
-}
-
-/* BOOT */
-applyVersionLabels();
-initDefaultData();
-const savedSessionEmail = loadJson(STORAGE_KEYS.session, null);
-if (savedSessionEmail) {
-  const users = loadJson(STORAGE_KEYS.users, []);
-  const found = users.find(u => u.email === savedSessionEmail);
-  if (found) enterApp(found);
-}
-
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=3.4.0').catch(() => {});
-  });
-}
+renderAll();

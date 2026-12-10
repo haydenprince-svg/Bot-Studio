@@ -1,424 +1,338 @@
-<!doctype html>
-<html lang="fr">
+<!DOCTYPE html>
+<html lang="fr" data-theme="default">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#070913">
-  <meta name="description" content="Bot Studio — Plateforme Discord Bot Manager, Correcteur IA & Espace Créateur">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=3.4.0">
-  <title>Bot Studio · v3.4.0</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bot Studio v2.3 · Standard + Fonctionnalités Premium</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- ÉCRAN DE CONNEXION / INSCRIPTION OBLIGATOIRE -->
-  <div id="authGate" class="auth-gate">
-    <div class="auth-card">
-      <div class="auth-brand">
-        <div class="brand-mark lg">B</div>
-        <div>
-          <span class="eyebrow">ACCÈS SÉCURISÉ · <span class="version-inline">v3.4.0</span></span>
-          <h1>Bot Studio<span>.</span></h1>
-        </div>
-      </div>
-      <p class="auth-subtitle">Crée ton compte ou connecte-toi pour créer tes projets, éditer ton code, lancer tes bots et recevoir les annonces.</p>
-
-      <div class="auth-tabs" role="tablist">
-        <button type="button" class="auth-tab active" data-auth-mode="login">Connexion</button>
-        <button type="button" class="auth-tab" data-auth-mode="register">Créer un compte</button>
-      </div>
-
-      <form id="authForm" novalidate>
-        <div id="registerFields" class="hidden">
-          <label>Pseudo affiché
-            <input id="authPseudo" type="text" maxlength="24" placeholder="Ex. Hayden">
-          </label>
-        </div>
-
-        <label>Adresse e-mail
-          <input id="authEmail" type="email" autocomplete="email" placeholder="toi@exemple.com" required>
-        </label>
-
-        <label>Mot de passe
-          <input id="authPassword" type="password" autocomplete="current-password" placeholder="••••••••" required>
-        </label>
-
-        <div id="creatorCodeWrap" class="hidden">
-          <label>Code Créateur (optionnel — réservé au fondateur)
-            <input id="authCreatorCode" type="password" placeholder="Laisse vide pour un compte membre">
-          </label>
-        </div>
-
-        <p id="authError" class="auth-error" role="alert"></p>
-
-        <button type="submit" class="primary-btn full" id="authSubmitBtn">Se connecter</button>
-      </form>
-
-      <div class="auth-foot">
-        <span>Bot Studio <strong class="version-inline">v3.4.0</strong></span>
-        <small>Made With ❤️</small>
-      </div>
-    </div>
-  </div>
-
-  <!-- APPLICATION PRINCIPALE -->
-  <div id="appShell" class="app-shell hidden">
+  <div class="app-shell">
+    <!-- Barre supérieure -->
     <header class="topbar">
       <div class="brand">
-        <div class="brand-mark">B</div>
+        <div class="brand-logo">⚡</div>
         <div>
-          <div class="brand-title-row">
-            <strong>Bot Studio</strong>
-            <span class="version-badge" id="headerVersionBadge">v3.4.0</span>
-          </div>
-          <small>DISCORD CONTROL CENTER</small>
+          <h1>Bot Studio <span class="badge-version">v2.3 · Full</span></h1>
+          <p class="subtitle">Studio Bot Standard + Fonctionnalités Premium & Cadeaux Créateur</p>
         </div>
       </div>
 
-      <div class="topbar-actions">
-        <button type="button" class="icon-pill" id="topMailBtn" aria-label="Boîte Mail">
-          ✉ <span id="topUnreadBadge" class="badge hidden">0</span>
-        </button>
-        <button type="button" class="user-chip" id="userChipBtn" title="Mon compte">
-          <span id="userAvatarLetter">U</span>
-          <span id="rolePill" class="role-tag">MEMBRE</span>
-        </button>
+      <div class="account-switcher">
+        <label for="activeUserSelect">Compte actif :</label>
+        <select id="activeUserSelect"></select>
+        <button type="button" id="btnOpenAddMember" class="btn btn-secondary" title="Ajouter un membre">+ Membre</button>
       </div>
     </header>
 
-    <main>
-      <!-- HERO + STATUT GLOBAL -->
-      <section class="hero-card">
-        <div class="hero-top">
-          <div>
-            <p class="eyebrow">ESPACE DE TRAVAIL · <span id="heroVersionTag">v3.4.0</span></p>
-            <h1>Salut, <span id="heroUsername">développeur</span><span class="dot">.</span></h1>
-            <p class="muted" id="heroRoleDesc">Crée tes projets, modifie ton code et mets tes bots en ligne facilement.</p>
+    <!-- Bandeau d'alerte cadeau reçu -->
+    <div id="giftBanner" class="gift-banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- Navigation par onglets -->
+    <nav class="tabs" aria-label="Navigation principale">
+      <button type="button" class="tab-btn active" data-tab="studio">🛠️ Studio Bot</button>
+      <button type="button" class="tab-btn" data-tab="vip-tools">✨ Outils Bot Premium</button>
+      <button type="button" class="tab-btn" data-tab="perks">💎 Avantages VIP</button>
+      <button type="button" class="tab-btn" data-tab="dashboard">📊 Membres & Statuts</button>
+      <button type="button" class="tab-btn" data-tab="creator">👑 Espace Créateur</button>
+      <button type="button" class="tab-btn" data-tab="history">📜 Historique</button>
+    </nav>
+
+    <!-- Contenu principal -->
+    <main class="main-content">
+      <!-- ONGLET 1 : STUDIO BOT (BASE POUR TOUS + EXTENSION VIP) -->
+      <section id="tab-studio" class="tab-panel active">
+        <div class="grid-2">
+          <!-- Configuration générale du bot (accessible à tous) -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Configuration du Bot</h2>
+              <span class="status-pill standard">Inclus Standard</span>
+            </div>
+            <form id="botConfigForm" class="form-stack">
+              <div class="form-group">
+                <label for="botNameInput">Nom du Bot</label>
+                <input type="text" id="botNameInput" maxlength="32" required />
+              </div>
+
+              <div class="form-group">
+                <label for="botPrefixInput">Préfixe des commandes</label>
+                <input type="text" id="botPrefixInput" maxlength="4" required />
+              </div>
+
+              <div class="form-group">
+                <label for="welcomeMsgInput">Message de bienvenue automatique</label>
+                <input type="text" id="welcomeMsgInput" maxlength="140" />
+              </div>
+
+              <div class="form-group">
+                <label for="ticketTitleInput">Titre du panneau de tickets</label>
+                <input type="text" id="ticketTitleInput" maxlength="60" />
+              </div>
+
+              <button type="submit" class="btn btn-primary">💾 Enregistrer la configuration</button>
+            </form>
           </div>
-          <div class="status-cluster">
-            <div class="status-pill online" id="globalServiceStatus">
-              <span class="pulse-dot"></span>
-              <span id="globalStatusText">Systèmes opérationnels</span>
+
+          <!-- Gestion des commandes (limite Standard: 5 | Premium: Illimité) -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Commandes du Bot (<span id="cmdCountLabel">0</span>)</h2>
+              <span id="cmdQuotaBadge" class="status-pill standard">Max 5 (Standard)</span>
             </div>
-            <div class="status-pill ai" id="aiStatusPill">
-              <span class="pulse-dot purple-dot"></span>
-              <span id="aiStatusText">Mode démo IA</span>
-            </div>
+            <form id="addCommandForm" class="inline-form">
+              <input type="text" id="newCmdName" placeholder="Nom (ex: ping)" maxlength="20" required />
+              <input type="text" id="newCmdReply" placeholder="Réponse du bot..." maxlength="140" required />
+              <button type="submit" class="btn btn-primary">+ Ajouter</button>
+            </form>
+            <div id="cmdQuotaAlert" class="inline-alert hidden"></div>
+            <div id="commandsList" class="quick-list"></div>
           </div>
         </div>
 
-        <div class="stats">
-          <article class="stat-card">
-            <div class="stat-head">
-              <span class="stat-icon purple">◈</span>
-              <span class="stat-label">MES PROJETS</span>
+        <!-- Simulateur interactif & Aperçu Components V2 -->
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h2>Simulateur de commandes en direct</h2>
             </div>
-            <b id="projectCount">0</b>
-            <small>Bots enregistrés</small>
-          </article>
+            <div id="chatLog" class="chat-log"></div>
+            <form id="chatSimForm" class="inline-form">
+              <input type="text" id="chatInput" placeholder="Tape +ping, +help, +ticket, +premium, +giveaway..." required />
+              <button type="submit" class="btn btn-primary">Envoyer</button>
+            </form>
+          </div>
 
-          <article class="stat-card">
-            <div class="stat-head">
-              <span class="stat-icon green">●</span>
-              <span class="stat-label">EN LIGNE</span>
+          <div class="card">
+            <div class="card-header">
+              <h2>Aperçu du panneau Ticket (Components V2)</h2>
+              <span id="v2StyleBadge" class="status-pill standard">Style Standard</span>
             </div>
-            <b id="onlineCount">0</b>
-            <small>Instances actives</small>
-          </article>
-
-          <article class="stat-card">
-            <div class="stat-head">
-              <span class="stat-icon gold">✉</span>
-              <span class="stat-label">BOÎTE MAIL</span>
-            </div>
-            <b id="mailCount">0</b>
-            <small id="mailUnreadHint">0 non lu</small>
-          </article>
+            <div id="v2PreviewBox" class="v2-container"></div>
+          </div>
         </div>
       </section>
 
-      <!-- VUE DASHBOARD -->
-      <div id="view-dashboard" class="view active">
-        <section class="section-head">
-          <div>
-            <p class="eyebrow">WORKSPACE</p>
-            <h2>Mes bots</h2>
-          </div>
-          <div class="btn-row" style="margin-top:0">
-            <button type="button" class="ghost-btn" id="allBotsOfflineBtn">Tout couper</button>
-            <button type="button" class="primary-btn" id="newBotBtn">＋ Nouveau bot</button>
-          </div>
-        </section>
-        <div id="botList" class="bot-list"></div>
-
-        <!-- PANNEAU SPÉCIAL CRÉATEUR -->
-        <section id="creatorBanner" class="creator-panel hidden">
-          <div class="creator-panel-head">
-            <div>
-              <span class="creator-badge">👑 COMPTE CRÉATEUR</span>
-              <h3>Console d'administration & Diffusion</h3>
-            </div>
-            <div class="btn-row" style="margin-top:0">
-              <button type="button" class="ghost-btn" id="applyCreatorStatusBtn">Appliquer le statut</button>
-              <button type="button" class="primary-btn" id="openBroadcastBtn">✉ Envoyer une annonce</button>
-            </div>
-          </div>
-          <p class="muted">En tant que créateur, tu peux publier des annonces officielles dans la boîte Mail de tous les utilisateurs et changer le statut global de la plateforme.</p>
-          <div class="creator-controls">
-            <label>Statut global de Bot Studio
-              <select id="creatorGlobalStatusSelect">
-                <option value="operational">🟢 Systèmes opérationnels (100%)</option>
-                <option value="update">🟣 Mise à jour / Nouveautés en cours</option>
-                <option value="maintenance">🟠 Maintenance programmée</option>
-              </select>
-            </label>
-            <p id="creatorFeedback" class="feedback" role="status"></p>
-          </div>
-        </section>
-      </div>
-
-      <!-- VUE BOÎTE MAIL (ANNONCES DU CRÉATEUR) -->
-      <div id="view-mail" class="view">
-        <section class="section-head">
-          <div>
-            <p class="eyebrow">MESSAGERIE OFFICIELLE</p>
-            <h2>Boîte Mail</h2>
-          </div>
-          <div class="btn-row" style="margin-top:0">
-            <button type="button" class="ghost-btn" id="refreshMailBtn">Actualiser</button>
-            <button type="button" class="ghost-btn" id="markAllReadBtn">Tout marquer lu</button>
-            <button type="button" class="primary-btn hidden" id="mailNewAnnounceBtn">＋ Annonce</button>
-          </div>
-        </section>
-
-        <div id="mailList" class="mail-list"></div>
-      </div>
-
-      <!-- VUE CORRECTEUR IA -->
-      <div id="view-ai" class="view">
-        <section class="section-head">
-          <div>
-            <p class="eyebrow">ASSISTANT CODE</p>
-            <h2>Correcteur & Générateur IA</h2>
-          </div>
-          <button type="button" class="ghost-btn" id="loadSampleBtn">Exemple bug</button>
-        </section>
-
-        <form id="aiFixForm" class="glass-panel" novalidate>
-          <div class="ai-row">
-            <label>Mode
-              <select id="aiMode">
-                <option value="fix">Corriger un code buggé</option>
-                <option value="generate">Générer un bot / commande</option>
-                <option value="optimize">Optimiser & moderniser</option>
-              </select>
-            </label>
-            <label>Langage
-              <select id="codeLang">
-                <option value="JavaScript (Discord.js v14)">JavaScript (Discord.js v14)</option>
-                <option value="Python (discord.py)">Python (discord.py)</option>
-                <option value="JavaScript / Node.js">JavaScript / Node.js</option>
-                <option value="Python">Python</option>
-              </select>
-            </label>
-          </div>
-
-          <label>Fournisseur IA
-            <select id="aiProvider">
-              <option value="openrouter">OpenRouter (openrouter/free)</option>
-              <option value="groq">Groq (llama-3.3-70b-versatile)</option>
-            </select>
-          </label>
-
-          <label>Erreur / Consigne (optionnel)
-            <input id="errorLog" type="text" placeholder="Ex. ReferenceError: client is not defined ou 'Système de tickets'">
-          </label>
-
-          <label>Code source ou description
-            <textarea id="codeInput" rows="8" placeholder="Colle ici ton code Discord à corriger ou décris la commande à créer..." required></textarea>
-          </label>
-
-          <p id="aiFeedback" class="feedback" role="status"></p>
-
-          <div class="btn-row">
-            <button type="submit" class="primary-btn" id="fixCodeBtn">✦ Lancer l'IA</button>
-            <button type="button" class="ghost-btn" id="clearAiBtn">Effacer</button>
-          </div>
-        </form>
-
-        <div id="aiResultBox" class="glass-panel result-box hidden">
-          <div class="result-head">
-            <strong>Résultat IA</strong>
-            <div class="btn-row">
-              <button type="button" class="ghost-btn" id="copyCodeOnlyBtn">Copier le code</button>
-              <button type="button" class="ghost-btn" id="copyResultBtn">Tout copier</button>
-              <button type="button" class="ghost-btn" id="downloadResultBtn">Télécharger</button>
-              <button type="button" class="ghost-btn" id="saveAiToBotBtn">Sauver dans un bot</button>
-            </div>
-          </div>
-          <pre id="aiOutput"></pre>
+      <!-- ONGLET 2 : OUTILS BOT PREMIUM (NOUVELLES FONCTIONNALITÉS PREMIUM DU BOT) -->
+      <section id="tab-vip-tools" class="tab-panel">
+        <div id="vipToolsLockedNotice" class="card notice-warning hidden">
+          <h2>Outils Bot avancés réservés aux membres Premium</h2>
+          <p>Les commandes illimitées, les messages programmés automatiques, la couleur d'accentuation Components V2, les modules VIP (Auto-Modération, Logs avancés, Giveaways) et l'export du projet sont débloqués dès que le créateur t'offre le <strong>Premium</strong>.</p>
         </div>
-      </div>
 
-      <!-- VUE RÉGLAGES & COMPTE -->
-      <div id="view-settings" class="view">
-        <section class="section-head">
-          <div>
-            <p class="eyebrow">COMPTE & CONFIGURATION</p>
-            <h2>Réglages</h2>
-          </div>
-          <button type="button" class="danger-btn" id="logoutBtn">Déconnexion</button>
-        </section>
+        <div id="vipToolsWorkspace" class="flex-col-gap">
+          <div class="grid-2">
+            <!-- Couleur d'accentuation Components V2 & Modules actifs -->
+            <div class="card">
+              <div class="card-header">
+                <h2>🎨 Personnalisation Components V2</h2>
+                <span class="status-pill premium">Premium</span>
+              </div>
+              <div class="form-group">
+                <label for="v2AccentColorInput">Couleur d'accentuation des conteneurs V2</label>
+                <div class="inline-form">
+                  <input type="color" id="v2AccentColorInput" value="#f59e0b" />
+                  <button type="button" id="btnSaveAccentColor" class="btn btn-gold">Appliquer la couleur</button>
+                </div>
+              </div>
 
-        <div class="glass-panel account-summary">
-          <div class="account-row">
-            <div>
-              <strong id="settingsAccountName">Utilisateur</strong>
-              <small id="settingsAccountEmail">email@exemple.com</small>
+              <div class="form-group">
+                <label>Modules Bot Premium activables</label>
+                <div class="toggle-list" id="vipModulesList"></div>
+              </div>
             </div>
-            <span id="settingsRoleBadge" class="role-tag">MEMBRE</span>
+
+            <!-- Messages programmés automatiques (Annonces / Rappels) -->
+            <div class="card">
+              <div class="card-header">
+                <h2>⏰ Annonces programmées automatiques</h2>
+                <span class="status-pill premium">Premium</span>
+              </div>
+              <form id="scheduledMsgForm" class="form-stack">
+                <div class="inline-form">
+                  <input type="text" id="schedChannelInput" placeholder="Salon (ex: #annonces)" maxlength="24" required />
+                  <select id="schedIntervalSelect">
+                    <option value="1h">Toutes les 1h</option>
+                    <option value="6h">Toutes les 6h</option>
+                    <option value="24h" selected>Toutes les 24h</option>
+                  </select>
+                </div>
+                <div class="inline-form">
+                  <input type="text" id="schedContentInput" placeholder="Texte de l'annonce automatique..." maxlength="140" required />
+                  <button type="submit" class="btn btn-primary">+ Programmer</button>
+                </div>
+              </form>
+              <div id="scheduledList" class="quick-list"></div>
+            </div>
+          </div>
+
+          <!-- Export JSON / Code du bot (Premium) -->
+          <div class="card">
+            <div class="card-header">
+              <h2>📦 Export complet de la configuration & des commandes (JSON)</h2>
+              <button type="button" id="btnGenerateExport" class="btn btn-primary btn-sm">Générer l'export</button>
+            </div>
+            <pre id="exportJsonPreview" class="code-preview">Clique sur « Générer l'export » pour obtenir la sauvegarde complète du bot.</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- ONGLET 3 : AVANTAGES VIP (THÈMES, BADGE, JETON) -->
+      <section id="tab-perks" class="tab-panel">
+        <div id="perksLockedOverlay" class="card notice-warning hidden">
+          <h2>Avantages VIP verrouillés (Compte Standard)</h2>
+          <p>Demande au créateur de t'offrir un accès depuis l'<strong>Espace Créateur</strong> pour débloquer les thèmes exclusifs de l'application, le badge VIP et le générateur de jetons.</p>
+        </div>
+
+        <div id="perksUnlockedContent" class="grid-3">
+          <div class="card perk-card">
+            <h3>🎨 Thèmes visuels exclusifs</h3>
+            <p>Personnalise l'interface de l'application en temps réel.</p>
+            <div class="theme-buttons">
+              <button type="button" class="btn btn-secondary theme-choice" data-set-theme="default">Sombre Studio</button>
+              <button type="button" class="btn btn-gold theme-choice" data-set-theme="gold">Prestige Gold</button>
+              <button type="button" class="btn btn-neon theme-choice" data-set-theme="neon">Cyber Néon</button>
+            </div>
+          </div>
+
+          <div class="card perk-card">
+            <h3>🏅 Badge VIP personnalisé</h3>
+            <p>Choisis l'icône affichée à côté de ton pseudo dans toute l'appli.</p>
+            <div class="badge-picker" id="badgePicker">
+              <button type="button" class="badge-opt" data-badge="👑">👑 Couronne</button>
+              <button type="button" class="badge-opt" data-badge="💎">💎 Diamant</button>
+              <button type="button" class="badge-opt" data-badge="🔥">🔥 Flamme</button>
+              <button type="button" class="badge-opt" data-badge="🚀">🚀 Fusée</button>
+            </div>
+          </div>
+
+          <div class="card perk-card">
+            <h3>🔑 Générateur de jeton VIP</h3>
+            <p>Génère une clé d'accès unique liée à ton compte Premium.</p>
+            <div class="token-box">
+              <code id="vipTokenDisplay">Aucun jeton généré</code>
+              <button type="button" id="btnGenerateToken" class="btn btn-primary">Générer un jeton</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ONGLET 4 : MEMBRES & STATUTS -->
+      <section id="tab-dashboard" class="tab-panel">
+        <div class="grid-2">
+          <div class="card profile-card">
+            <div class="card-header">
+              <h2>Profil actif</h2>
+              <span id="profileStatusBadge" class="status-pill standard">Standard</span>
+            </div>
+            <div id="profileDetails" class="profile-details"></div>
+          </div>
+
+          <div class="card stats-card">
+            <div class="card-header">
+              <h2>Statistiques globales</h2>
+            </div>
+            <div class="stats-grid" id="globalStats"></div>
           </div>
         </div>
 
-        <form id="settingsForm" class="glass-panel mt-14" novalidate>
-          <label>Clé API IA (OpenRouter ou Groq)
-            <input id="apiKeyInput" type="password" autocomplete="off" placeholder="sk-or-... ou gsk_...">
-          </label>
-          <label>Modèle personnalisé (optionnel)
-            <input id="modelInput" type="text" placeholder="Ex. openrouter/free ou llama-3.3-70b-versatile">
-          </label>
-          <label>URL Supabase (optionnel — sync cloud multi-appareils)
-            <input id="supabaseUrlInput" type="url" placeholder="https://xxxx.supabase.co">
-          </label>
-          <label>Clé publique Supabase Anon Key (optionnel)
-            <input id="supabaseKeyInput" type="password" placeholder="eyJhbGciOi...">
-          </label>
-          <p class="form-hint">Sans Supabase, tes comptes et annonces fonctionnent immédiatement en local. Avec Supabase, les annonces du Créateur arrivent en temps réel sur tous les téléphones.</p>
-          <div class="btn-row">
-            <button type="submit" class="primary-btn">Enregistrer</button>
-            <button type="button" class="ghost-btn" id="resetSettingsBtn">Réinitialiser</button>
-            <button type="button" class="ghost-btn" id="forceRefreshAppBtn">Vider le cache & recharger</button>
+        <div class="card">
+          <div class="card-header">
+            <h2>Liste des membres & statuts Premium</h2>
           </div>
-          <p id="settingsFeedback" class="feedback" role="status"></p>
-        </form>
-      </div>
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>Membre</th>
+                  <th>Rôle</th>
+                  <th>Statut</th>
+                  <th>Expiration</th>
+                  <th>Offert par</th>
+                </tr>
+              </thead>
+              <tbody id="membersTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
 
-      <footer class="app-footer">
-        <div>Made With ❤️</div>
-        <div class="footer-version" id="footerVersionText">Bot Studio · Version v3.4.0</div>
-      </footer>
+      <!-- ONGLET 5 : ESPACE CRÉATEUR -->
+      <section id="tab-creator" class="tab-panel">
+        <div id="creatorLockedNotice" class="card notice-danger hidden">
+          <h2>Accès réservé au Créateur</h2>
+          <p>Seul le créateur du projet peut attribuer, prolonger ou révoquer le Premium. Sélectionne le compte <strong>Créateur</strong> en haut à droite pour utiliser ce panneau.</p>
+        </div>
+
+        <div id="creatorWorkspace" class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h2>Offrir le Premium à un membre</h2>
+            </div>
+            <form id="giftForm" class="form-stack">
+              <div class="form-group">
+                <label for="targetMemberSelect">Bénéficiaire</label>
+                <select id="targetMemberSelect" required></select>
+              </div>
+
+              <div class="form-group">
+                <label for="durationSelect">Durée du Premium</label>
+                <select id="durationSelect">
+                  <option value="7">7 jours (Découverte)</option>
+                  <option value="30" selected>30 jours (1 mois)</option>
+                  <option value="365">365 jours (1 an)</option>
+                  <option value="perm">Permanent (À vie)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="giftMessageInput">Message cadeau personnalisé</label>
+                <input type="text" id="giftMessageInput" placeholder="Ex : Merci pour ton aide sur le serveur !" maxlength="120" />
+              </div>
+
+              <button type="submit" class="btn btn-primary">🎁 Offrir le Premium maintenant</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Actions rapides sur les membres</h2>
+            </div>
+            <div id="creatorQuickActions" class="quick-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ONGLET 6 : HISTORIQUE -->
+      <section id="tab-history" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>Journal complet de l'application</h2>
+            <button type="button" id="btnResetDemo" class="btn btn-danger-outline">Réinitialiser les données</button>
+          </div>
+          <ul id="historyList" class="history-list"></ul>
+        </div>
+      </section>
     </main>
-
-    <!-- BARRE DE NAVIGATION BASSE -->
-    <nav class="bottom-nav" aria-label="Navigation principale">
-      <button type="button" class="nav-btn active" data-tab="dashboard"><span>▦</span>Studio</button>
-      <button type="button" class="nav-btn nav-mail-link" data-tab="mail">
-        <span>✉</span>Mail
-        <i id="navMailDot" class="nav-dot hidden"></i>
-      </button>
-      <button type="button" class="nav-btn" data-tab="ai"><span>✦</span>AI Fix</button>
-      <button type="button" class="nav-btn" data-tab="settings"><span>⚙</span>Compte</button>
-    </nav>
   </div>
 
-  <!-- MODALE NOUVEAU BOT (CRÉATION COMPLÈTE) -->
-  <dialog id="botDialog" class="studio-modal">
-    <form id="botForm" novalidate>
-      <div class="dialog-head">
-        <div>
-          <p class="eyebrow">NOUVEAU PROJET</p>
-          <h2>Créer un bot</h2>
+  <!-- Modale d'ajout de membre -->
+  <div id="addMemberModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="addMemberTitle">
+    <div class="modal-box">
+      <h3 id="addMemberTitle">Ajouter un nouveau membre</h3>
+      <form id="addMemberForm" class="form-stack">
+        <div class="form-group">
+          <label for="newMemberName">Pseudo du membre</label>
+          <input type="text" id="newMemberName" placeholder="Ex : Rayane, Lucas..." required maxlength="24" />
         </div>
-        <button type="button" class="close" id="closeDialogBtn" aria-label="Fermer">×</button>
-      </div>
-      <label>Nom du bot
-        <input id="botName" maxlength="32" placeholder="Ex. Modération communautaire" required>
-      </label>
-      <label>Langage
-        <select id="botLanguage">
-          <option value="JavaScript">JavaScript (Discord.js)</option>
-          <option value="Python">Python (discord.py)</option>
-        </select>
-      </label>
-      <label>Préfixe de commande
-        <input id="botPrefix" maxlength="6" value="!" placeholder="Ex. ! ou + ou $">
-      </label>
-      <label>Modèle de départ
-        <select id="botTemplate">
-          <option value="basic">Bot de base (!ping, !aide)</option>
-          <option value="moderation">Modération (!kick, !ban, !clear)</option>
-          <option value="ticket">Système de tickets (!ticket)</option>
-        </select>
-      </label>
-      <label>Token Discord du bot (optionnel — pour connexion Discord réelle)
-        <input id="botTokenInput" type="password" autocomplete="off" placeholder="MTEx... (gardé uniquement sur ton appareil)">
-      </label>
-      <p id="botFormError" class="auth-error" role="alert"></p>
-      <button type="submit" class="primary-btn full">Créer le projet</button>
-    </form>
-  </dialog>
-
-  <!-- MODALE ÉDITEUR DE CODE & MISE EN LIGNE -->
-  <dialog id="codeModal" class="studio-modal">
-    <div class="dialog-head">
-      <div>
-        <p class="eyebrow">ÉDITEUR & CONNEXION DISCORD</p>
-        <h2 id="modalBotTitle">Code du bot</h2>
-      </div>
-      <button type="button" class="close" id="closeCodeModalBtn" aria-label="Fermer">×</button>
-    </div>
-
-    <div class="modal-meta-bar">
-      <span id="modalBotBadge" class="meta-pill">JavaScript · Préfixe !</span>
-      <span id="modalLivePill" class="meta-pill status-off">● Hors ligne</span>
-    </div>
-
-    <label>Token Discord du bot (pour mettre ce bot en ligne sur Discord)
-      <input id="modalBotToken" type="password" autocomplete="off" placeholder="Colle ici le Token de ton bot Discord...">
-    </label>
-
-    <label>Script du projet
-      <textarea id="botScriptEditor" rows="10" placeholder="Colle ou écris le code de ce bot..."></textarea>
-    </label>
-
-    <div class="btn-row">
-      <button type="button" class="primary-btn" id="saveBotCodeBtn">Enregistrer</button>
-      <button type="button" class="ghost-btn" id="modalToggleOnlineBtn">Mettre en ligne</button>
-      <button type="button" class="ghost-btn" id="downloadBotFileBtn">Télécharger</button>
-      <button type="button" class="ghost-btn" id="sendToAiBtn">Corriger avec l'IA</button>
-    </div>
-
-    <p id="modalBotLog" class="modal-log" role="status"></p>
-  </dialog>
-
-  <!-- MODALE ENVOI D'ANNONCE (CRÉATEUR UNIQUEMENT) -->
-  <dialog id="broadcastDialog" class="studio-modal">
-    <form id="broadcastForm" novalidate>
-      <div class="dialog-head">
-        <div>
-          <p class="eyebrow">DIFFUSION CRÉATEUR</p>
-          <h2>Nouvelle annonce Mail</h2>
+        <div class="modal-actions">
+          <button type="button" id="btnCloseModal" class="btn btn-secondary">Annuler</button>
+          <button type="submit" class="btn btn-primary">Créer le membre</button>
         </div>
-        <button type="button" class="close" id="closeBroadcastBtn" aria-label="Fermer">×</button>
-      </div>
-      <label>Catégorie
-        <select id="mailCategory">
-          <option value="Mise à jour">🚀 Mise à jour</option>
-          <option value="Annonce officielle">📢 Annonce officielle</option>
-          <option value="Maintenance">🛠️ Maintenance</option>
-          <option value="Événement">✨ Événement</option>
-        </select>
-      </label>
-      <label>Titre du message
-        <input id="mailSubject" maxlength="60" placeholder="Ex. Nouvelle version v3.4.0 disponible !" required>
-      </label>
-      <label>Contenu du message
-        <textarea id="mailBody" rows="5" placeholder="Écris ton annonce pour tous les utilisateurs de Bot Studio..." required></textarea>
-      </label>
-      <p id="broadcastError" class="auth-error" role="alert"></p>
-      <button type="submit" class="primary-btn full">Envoyer à tous les utilisateurs</button>
-    </form>
-  </dialog>
+      </form>
+    </div>
+  </div>
 
-  <script src="app.js?v=3.4.0"></script>
+  <script src="app.js"></script>
 </body>
 </html>
