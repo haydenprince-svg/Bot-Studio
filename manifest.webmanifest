@@ -1,7 +1,7 @@
 {
   "name": "Bot Studio",
   "short_name": "Bot Studio",
-  "description": "Plateforme Discord Bot Manager, Correcteur IA & Espace Créateur (v3.2.0)",
+  "description": "Plateforme Discord Bot Manager, Correcteur IA & Espace Créateur (v3.4.0)",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#070913",

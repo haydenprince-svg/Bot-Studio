@@ -821,6 +821,7 @@ pre {
   margin: 10px 0 0;
   font-size: 12px;
   color: #7ce6b8;
+  min-height: 16px;
 }
 
 .app-footer {
@@ -843,54 +844,66 @@ pre {
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 11px 8px calc(11px + env(safe-area-inset-bottom));
+  padding: 10px 8px calc(10px + env(safe-area-inset-bottom));
   display: flex;
   justify-content: center;
   gap: min(10vw, 56px);
   background: rgba(9, 12, 24, 0.92);
   backdrop-filter: blur(18px);
   border-top: 1px solid var(--line);
+  z-index: 20;
 }
 
-.bottom-nav a {
+.nav-btn {
   position: relative;
+  border: 0;
+  background: transparent;
   color: #777f9d;
-  text-decoration: none;
+  font: inherit;
   font-size: 10px;
   display: grid;
   justify-items: center;
   gap: 3px;
+  cursor: pointer;
+  padding: 4px 8px;
 }
 
-.bottom-nav a span {
+.nav-btn span {
   font-size: 18px;
 }
 
-.bottom-nav a.active {
+.nav-btn.active {
   color: #bba8ff;
 }
 
 .nav-dot {
   position: absolute;
-  top: 0;
-  right: 2px;
+  top: 2px;
+  right: 6px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: #ff5e8e;
 }
 
-dialog {
+dialog.studio-modal {
   border: 1px solid var(--line-strong);
   border-radius: 20px;
   background: #12172a;
   color: var(--text);
   width: min(92vw, 480px);
+  max-height: 88vh;
+  overflow-y: auto;
   padding: 22px;
   box-shadow: 0 25px 100px #000c;
+  margin: auto;
 }
 
-dialog::backdrop {
+dialog.studio-modal:not([open]) {
+  display: none;
+}
+
+dialog.studio-modal::backdrop {
   background: rgba(3, 4, 11, 0.8);
   backdrop-filter: blur(6px);
 }

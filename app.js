@@ -1,4 +1,4 @@
-const APP_VERSION = 'v3.2.0';
+const APP_VERSION = 'v3.4.0';
 
 const STORAGE_KEYS = {
   users: 'bot_studio_users_v2',
@@ -21,6 +21,7 @@ let authMode = 'login';
 let currentUser = null;
 let activeEditIndex = null;
 const liveBotSessions = {}; // botKey -> { socket, heartbeat }
+const memoryStore = {}; // Repli mémoire si localStorage est bloqué
 
 const authGate = document.querySelector('#authGate');
 const appShell = document.querySelector('#appShell');
@@ -40,9 +41,33 @@ function applyVersionLabels() {
   if (footerVer) footerVer.textContent = `Bot Studio · Version ${APP_VERSION}`;
 }
 
+function readStorage(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return Object.prototype.hasOwnProperty.call(memoryStore, key) ? memoryStore[key] : null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    memoryStore[key] = value;
+  }
+}
+
+function removeStorage(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    delete memoryStore[key];
+  }
+}
+
 function loadJson(key, fallback) {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = readStorage(key);
     return raw ? JSON.parse(raw) : fallback;
   } catch {
     return fallback;
@@ -50,7 +75,30 @@ function loadJson(key, fallback) {
 }
 
 function saveJson(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
+  writeStorage(key, JSON.stringify(value));
+}
+
+function openDialogSafe(dialogEl) {
+  if (!dialogEl) return;
+  try {
+    if (typeof dialogEl.showModal === 'function') {
+      if (!dialogEl.open) dialogEl.showModal();
+      return;
+    }
+  } catch {}
+  dialogEl.setAttribute('open', '');
+  dialogEl.style.display = 'block';
+}
+
+function closeDialogSafe(dialogEl) {
+  if (!dialogEl) return;
+  try {
+    if (typeof dialogEl.close === 'function' && dialogEl.open) {
+      dialogEl.close();
+    }
+  } catch {}
+  dialogEl.removeAttribute('open');
+  dialogEl.style.display = 'none';
 }
 
 function escapeHtml(value) {
@@ -82,7 +130,7 @@ function initDefaultData() {
         body: `Salut ! Bot Studio (${APP_VERSION}) est maintenant prêt :
 • Crée un bot avec modèle + préfixe
 • Modifie ton code et télécharge ton fichier
-• Mets ton bot en ligne (connexion réelle Discord Gateway si tu renseignes le token, ou mode simulation locale)`,
+• Mets ton bot en ligne (connexion réelle Discord Gateway si tu renseignes le token, ou mode actif local)`,
         author: 'Hayden · Créateur',
         date: new Date().toLocaleDateString('fr-FR')
       }
@@ -103,53 +151,55 @@ document.querySelectorAll('.auth-tab').forEach(tab => {
   });
 });
 
-authForm.addEventListener('submit', e => {
-  e.preventDefault();
-  authError.textContent = '';
+if (authForm) {
+  authForm.addEventListener('submit', e => {
+    e.preventDefault();
+    authError.textContent = '';
 
-  const email = document.querySelector('#authEmail').value.trim().toLowerCase();
-  const password = document.querySelector('#authPassword').value;
-  const pseudo = document.querySelector('#authPseudo').value.trim();
-  const creatorCode = document.querySelector('#authCreatorCode').value.trim();
+    const email = document.querySelector('#authEmail').value.trim().toLowerCase();
+    const password = document.querySelector('#authPassword').value;
+    const pseudo = document.querySelector('#authPseudo').value.trim();
+    const creatorCode = document.querySelector('#authCreatorCode').value.trim();
 
-  if (!email || password.length < 4) {
-    authError.textContent = 'Entre un e-mail valide et un mot de passe (4 caractères minimum).';
-    return;
-  }
-
-  const users = loadJson(STORAGE_KEYS.users, []);
-
-  if (authMode === 'register') {
-    if (!pseudo) {
-      authError.textContent = 'Choisis un pseudo affiché.';
+    if (!email || password.length < 4) {
+      authError.textContent = 'Entre un e-mail valide et un mot de passe (4 caractères minimum).';
       return;
     }
-    if (users.some(u => u.email === email)) {
-      authError.textContent = 'Un compte existe déjà avec cet e-mail. Connecte-toi.';
-      return;
+
+    const users = loadJson(STORAGE_KEYS.users, []);
+
+    if (authMode === 'register') {
+      if (!pseudo) {
+        authError.textContent = 'Choisis un pseudo affiché.';
+        return;
+      }
+      if (users.some(u => u.email === email)) {
+        authError.textContent = 'Un compte existe déjà avec cet e-mail. Connecte-toi.';
+        return;
+      }
+      const isCreator = CREATOR_EMAILS.includes(email) || creatorCode === CREATOR_SECRET_CODE;
+      const newUser = {
+        id: 'u_' + Date.now(),
+        pseudo,
+        email,
+        passwordHash: hashPassword(password),
+        role: isCreator ? 'creator' : 'member'
+      };
+      users.push(newUser);
+      saveJson(STORAGE_KEYS.users, users);
+      saveJson(STORAGE_KEYS.session, newUser.email);
+      enterApp(newUser);
+    } else {
+      const found = users.find(u => u.email === email && u.passwordHash === hashPassword(password));
+      if (!found) {
+        authError.textContent = 'Identifiants incorrects ou compte inexistant. Crée un compte si besoin.';
+        return;
+      }
+      saveJson(STORAGE_KEYS.session, found.email);
+      enterApp(found);
     }
-    const isCreator = CREATOR_EMAILS.includes(email) || creatorCode === CREATOR_SECRET_CODE;
-    const newUser = {
-      id: 'u_' + Date.now(),
-      pseudo,
-      email,
-      passwordHash: hashPassword(password),
-      role: isCreator ? 'creator' : 'member'
-    };
-    users.push(newUser);
-    saveJson(STORAGE_KEYS.users, users);
-    saveJson(STORAGE_KEYS.session, newUser.email);
-    enterApp(newUser);
-  } else {
-    const found = users.find(u => u.email === email && u.passwordHash === hashPassword(password));
-    if (!found) {
-      authError.textContent = 'Identifiants incorrects ou compte inexistant. Crée un compte si besoin.';
-      return;
-    }
-    saveJson(STORAGE_KEYS.session, found.email);
-    enterApp(found);
-  }
-});
+  });
+}
 
 function enterApp(user) {
   currentUser = user;
@@ -184,7 +234,7 @@ function enterApp(user) {
 
 document.querySelector('#logoutBtn').addEventListener('click', () => {
   stopAllLiveBots();
-  localStorage.removeItem(STORAGE_KEYS.session);
+  removeStorage(STORAGE_KEYS.session);
   currentUser = null;
   appShell.classList.add('hidden');
   authGate.classList.remove('hidden');
@@ -193,7 +243,7 @@ document.querySelector('#logoutBtn').addEventListener('click', () => {
 
 /* STATUT GLOBAL DE L'APPLICATION */
 function applyGlobalStatus() {
-  const status = localStorage.getItem(STORAGE_KEYS.globalStatus) || 'operational';
+  const status = readStorage(STORAGE_KEYS.globalStatus) || 'operational';
   const pill = document.querySelector('#globalServiceStatus');
   const text = document.querySelector('#globalStatusText');
   const select = document.querySelector('#creatorGlobalStatusSelect');
@@ -214,7 +264,7 @@ function applyGlobalStatus() {
 
 document.querySelector('#creatorGlobalStatusSelect').addEventListener('change', e => {
   if (currentUser?.role !== 'creator') return;
-  localStorage.setItem(STORAGE_KEYS.globalStatus, e.target.value);
+  writeStorage(STORAGE_KEYS.globalStatus, e.target.value);
   applyGlobalStatus();
 });
 
@@ -224,13 +274,12 @@ function switchTab(tabName) {
   const target = valid.includes(tabName) ? tabName : 'dashboard';
 
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === `view-${target}`));
-  document.querySelectorAll('.bottom-nav a').forEach(a => a.classList.toggle('active', a.dataset.tab === target));
+  document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === target));
 }
 
-document.querySelectorAll('.bottom-nav a').forEach(link => {
-  link.addEventListener('click', e => {
-    e.preventDefault();
-    switchTab(link.dataset.tab);
+document.querySelectorAll('.nav-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    switchTab(btn.dataset.tab);
   });
 });
 
@@ -604,7 +653,7 @@ function renderBots() {
   document.querySelector('#projectCount').textContent = bots.length;
   document.querySelector('#onlineCount').textContent = bots.filter(b => b.online).length;
 
-  const hasKey = Boolean(localStorage.getItem(STORAGE_KEYS.apiKey)?.trim());
+  const hasKey = Boolean(readStorage(STORAGE_KEYS.apiKey)?.trim());
   document.querySelector('#aiStatusText').textContent = hasKey ? 'IA connectée' : 'Mode démo IA';
 
   if (!bots.length) {
@@ -673,25 +722,31 @@ document.querySelector('#botList').addEventListener('click', e => {
     document.querySelector('#botScriptEditor').value = bot.code || getTemplateCode(bot.language, bot.prefix, bot.template);
     document.querySelector('#modalBotLog').textContent = '';
     syncModalBotState(activeEditIndex);
-    document.querySelector('#codeModal').showModal();
+    openDialogSafe(document.querySelector('#codeModal'));
   }
 });
 
 document.querySelector('#newBotBtn').addEventListener('click', () => {
   document.querySelector('#botForm').reset();
   document.querySelector('#botPrefix').value = '!';
-  document.querySelector('#botDialog').showModal();
+  document.querySelector('#botFormError').textContent = '';
+  openDialogSafe(document.querySelector('#botDialog'));
 });
-document.querySelector('#closeDialogBtn').addEventListener('click', () => document.querySelector('#botDialog').close());
+document.querySelector('#closeDialogBtn').addEventListener('click', () => closeDialogSafe(document.querySelector('#botDialog')));
 
 document.querySelector('#botForm').addEventListener('submit', e => {
   e.preventDefault();
+  const errEl = document.querySelector('#botFormError');
+  errEl.textContent = '';
   const name = document.querySelector('#botName').value.trim();
   const language = document.querySelector('#botLanguage').value;
   const prefix = document.querySelector('#botPrefix').value.trim() || '!';
   const template = document.querySelector('#botTemplate').value;
   const token = document.querySelector('#botTokenInput').value.trim();
-  if (!name) return;
+  if (!name) {
+    errEl.textContent = 'Entre un nom pour ton bot.';
+    return;
+  }
 
   const bots = getUserBots();
   bots.push({
@@ -706,11 +761,11 @@ document.querySelector('#botForm').addEventListener('submit', e => {
     code: getTemplateCode(language, prefix, template)
   });
   saveUserBots(bots);
-  document.querySelector('#botDialog').close();
+  closeDialogSafe(document.querySelector('#botDialog'));
   renderBots();
 });
 
-document.querySelector('#closeCodeModalBtn').addEventListener('click', () => document.querySelector('#codeModal').close());
+document.querySelector('#closeCodeModalBtn').addEventListener('click', () => closeDialogSafe(document.querySelector('#codeModal')));
 
 document.querySelector('#saveBotCodeBtn').addEventListener('click', () => {
   if (activeEditIndex === null) return;
@@ -763,7 +818,7 @@ document.querySelector('#sendToAiBtn').addEventListener('click', () => {
   bot.code = currentCode;
   bot.token = document.querySelector('#modalBotToken').value.trim();
   saveUserBots(bots);
-  document.querySelector('#codeModal').close();
+  closeDialogSafe(document.querySelector('#codeModal'));
   document.querySelector('#codeLang').value = bot.language === 'Python' ? 'Python (discord.py)' : 'JavaScript (Discord.js v14)';
   document.querySelector('#codeInput').value = currentCode;
   switchTab('ai');
@@ -779,8 +834,8 @@ function setReadMailIds(ids) {
 }
 
 async function fetchAnnouncements() {
-  const sbUrl = localStorage.getItem(STORAGE_KEYS.sbUrl)?.trim();
-  const sbKey = localStorage.getItem(STORAGE_KEYS.sbKey)?.trim();
+  const sbUrl = readStorage(STORAGE_KEYS.sbUrl)?.trim();
+  const sbKey = readStorage(STORAGE_KEYS.sbKey)?.trim();
   if (sbUrl && sbKey) {
     try {
       const res = await fetch(`${sbUrl}/rest/v1/announcements?select=*&order=created_at.desc`, {
@@ -867,21 +922,27 @@ document.querySelector('#markAllReadBtn').addEventListener('click', () => {
 function openBroadcastModal() {
   if (currentUser?.role !== 'creator') return;
   document.querySelector('#broadcastForm').reset();
-  document.querySelector('#broadcastDialog').showModal();
+  document.querySelector('#broadcastError').textContent = '';
+  openDialogSafe(document.querySelector('#broadcastDialog'));
 }
 
 document.querySelector('#openBroadcastBtn').addEventListener('click', openBroadcastModal);
 document.querySelector('#mailNewAnnounceBtn').addEventListener('click', openBroadcastModal);
-document.querySelector('#closeBroadcastBtn').addEventListener('click', () => document.querySelector('#broadcastDialog').close());
+document.querySelector('#closeBroadcastBtn').addEventListener('click', () => closeDialogSafe(document.querySelector('#broadcastDialog')));
 
 document.querySelector('#broadcastForm').addEventListener('submit', async e => {
   e.preventDefault();
   if (currentUser?.role !== 'creator') return;
 
+  const errEl = document.querySelector('#broadcastError');
+  errEl.textContent = '';
   const category = document.querySelector('#mailCategory').value;
   const subject = document.querySelector('#mailSubject').value.trim();
   const body = document.querySelector('#mailBody').value.trim();
-  if (!subject || !body) return;
+  if (!subject || !body) {
+    errEl.textContent = 'Remplis le titre et le contenu de l’annonce.';
+    return;
+  }
 
   const newMsg = {
     id: 'mail_' + Date.now(),
@@ -896,8 +957,8 @@ document.querySelector('#broadcastForm').addEventListener('submit', async e => {
   mails.unshift(newMsg);
   saveJson(STORAGE_KEYS.mail, mails);
 
-  const sbUrl = localStorage.getItem(STORAGE_KEYS.sbUrl)?.trim();
-  const sbKey = localStorage.getItem(STORAGE_KEYS.sbKey)?.trim();
+  const sbUrl = readStorage(STORAGE_KEYS.sbUrl)?.trim();
+  const sbKey = readStorage(STORAGE_KEYS.sbKey)?.trim();
   if (sbUrl && sbKey) {
     try {
       await fetch(`${sbUrl}/rest/v1/announcements`, {
@@ -912,18 +973,18 @@ document.querySelector('#broadcastForm').addEventListener('submit', async e => {
     } catch {}
   }
 
-  document.querySelector('#broadcastDialog').close();
+  closeDialogSafe(document.querySelector('#broadcastDialog'));
   switchTab('mail');
   renderMail();
 });
 
 /* RÉGLAGES */
 function loadSettings() {
-  document.querySelector('#apiKeyInput').value = localStorage.getItem(STORAGE_KEYS.apiKey) || '';
-  document.querySelector('#aiProvider').value = localStorage.getItem(STORAGE_KEYS.provider) || 'openrouter';
-  document.querySelector('#modelInput').value = localStorage.getItem(STORAGE_KEYS.model) || '';
-  document.querySelector('#supabaseUrlInput').value = localStorage.getItem(STORAGE_KEYS.sbUrl) || '';
-  document.querySelector('#supabaseKeyInput').value = localStorage.getItem(STORAGE_KEYS.sbKey) || '';
+  document.querySelector('#apiKeyInput').value = readStorage(STORAGE_KEYS.apiKey) || '';
+  document.querySelector('#aiProvider').value = readStorage(STORAGE_KEYS.provider) || 'openrouter';
+  document.querySelector('#modelInput').value = readStorage(STORAGE_KEYS.model) || '';
+  document.querySelector('#supabaseUrlInput').value = readStorage(STORAGE_KEYS.sbUrl) || '';
+  document.querySelector('#supabaseKeyInput').value = readStorage(STORAGE_KEYS.sbKey) || '';
 }
 
 document.querySelector('#settingsForm').addEventListener('submit', e => {
@@ -934,21 +995,37 @@ document.querySelector('#settingsForm').addEventListener('submit', e => {
   const sbUrl = document.querySelector('#supabaseUrlInput').value.trim();
   const sbKey = document.querySelector('#supabaseKeyInput').value.trim();
 
-  if (key) localStorage.setItem(STORAGE_KEYS.apiKey, key);
-  else localStorage.removeItem(STORAGE_KEYS.apiKey);
+  if (key) writeStorage(STORAGE_KEYS.apiKey, key);
+  else removeStorage(STORAGE_KEYS.apiKey);
 
-  localStorage.setItem(STORAGE_KEYS.provider, provider);
-  localStorage.setItem(STORAGE_KEYS.model, model);
-  if (sbUrl) localStorage.setItem(STORAGE_KEYS.sbUrl, sbUrl); else localStorage.removeItem(STORAGE_KEYS.sbUrl);
-  if (sbKey) localStorage.setItem(STORAGE_KEYS.sbKey, sbKey); else localStorage.removeItem(STORAGE_KEYS.sbKey);
+  writeStorage(STORAGE_KEYS.provider, provider);
+  writeStorage(STORAGE_KEYS.model, model);
+  if (sbUrl) writeStorage(STORAGE_KEYS.sbUrl, sbUrl); else removeStorage(STORAGE_KEYS.sbUrl);
+  if (sbKey) writeStorage(STORAGE_KEYS.sbKey, sbKey); else removeStorage(STORAGE_KEYS.sbKey);
 
   document.querySelector('#settingsFeedback').textContent = 'Configuration enregistrée.';
   renderBots();
   renderMail();
 });
 
+document.querySelector('#forceRefreshAppBtn').addEventListener('click', async () => {
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+  } catch {}
+  const baseUrl = `${window.location.pathname}?v=${Date.now()}`;
+  window.location.replace(baseUrl);
+});
+
 /* CORRECTEUR & GÉNÉRATEUR IA */
 document.querySelector('#loadSampleBtn').addEventListener('click', () => {
+  document.querySelector('#aiFeedback').textContent = '';
   document.querySelector('#aiMode').value = 'fix';
   document.querySelector('#codeLang').value = 'JavaScript (Discord.js v14)';
   document.querySelector('#errorLog').value = 'ReferenceError: client is not defined';
@@ -964,6 +1041,7 @@ login(process.env.DISCORD_TOKEN);`;
 document.querySelector('#clearAiBtn').addEventListener('click', () => {
   document.querySelector('#codeInput').value = '';
   document.querySelector('#errorLog').value = '';
+  document.querySelector('#aiFeedback').textContent = '';
   document.querySelector('#aiResultBox').classList.add('hidden');
 });
 
@@ -978,28 +1056,21 @@ const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBit
 
 ` + fixed;
     }
-    if (/ login\s*\(/.test(fixed) && !/client\.login\s*\(/.test(fixed)) {
+    if (/\blogin\s*\(/.test(fixed) && !/client\.login\s*\(/.test(fixed)) {
       issues.push('Appel `login(...)` remplacé par `client.login(...)`.');
-      fixed = fixed.replace(/ login\s*\(/g, 'client.login(');
+      fixed = fixed.replace(/\blogin\s*\(/g, 'client.login(');
     }
   }
   return [
     '[Mode local — ajoute une clé API gratuite OpenRouter ou Groq dans Compte pour débloquer l’IA complète]',
     errorLog ? `Erreur / Consigne : ${errorLog}` : null,
-    issues.length ? `Corrections :
-- ${issues.join('
-- ')}` : null,
-    `
-\`\`\`
-${fixed}
-\`\`\``
-  ].filter(Boolean).join('
-
-');
+    issues.length ? `Corrections :\n- ${issues.join('\n- ')}` : null,
+    `\n\`\`\`\n${fixed}\n\`\`\``
+  ].filter(Boolean).join('\n\n');
 }
 
 async function callAiFixer({ mode, lang, provider, customModel, apiKey, code, errorLog }) {
-  const chosenProvider = provider || localStorage.getItem(STORAGE_KEYS.provider) || 'openrouter';
+  const chosenProvider = provider || readStorage(STORAGE_KEYS.provider) || 'openrouter';
   const model = customModel || (chosenProvider === 'groq' ? 'llama-3.3-70b-versatile' : 'openrouter/free');
   const endpoint = chosenProvider === 'groq'
     ? 'https://api.groq.com/openai/v1/chat/completions'
@@ -1028,12 +1099,7 @@ async function callAiFixer({ mode, lang, provider, customModel, apiKey, code, er
       temperature: 0.2,
       messages: [
         { role: 'system', content: `Tu es un expert en bots Discord (${lang}). ${modeInstruction} Explique brièvement puis donne le code complet dans un bloc de code.` },
-        { role: 'user', content: `Langage : ${lang}
-${errorLog ? 'Erreur/Consigne : ' + errorLog + '
-' : ''}Code :
-\`\`\`
-${code}
-\`\`\`` }
+        { role: 'user', content: `Langage : ${lang}\n${errorLog ? 'Erreur/Consigne : ' + errorLog + '\n' : ''}Code :\n\`\`\`\n${code}\n\`\`\`` }
       ]
     })
   });
@@ -1045,18 +1111,24 @@ ${code}
 
 document.querySelector('#aiFixForm').addEventListener('submit', async e => {
   e.preventDefault();
+  const feedbackEl = document.querySelector('#aiFeedback');
+  feedbackEl.textContent = '';
+
   const mode = document.querySelector('#aiMode').value;
   const lang = document.querySelector('#codeLang').value;
   const provider = document.querySelector('#aiProvider').value;
   const customModel = document.querySelector('#modelInput').value.trim();
   const errorLog = document.querySelector('#errorLog').value.trim();
   const code = document.querySelector('#codeInput').value.trim();
-  if (!code) return;
+  if (!code) {
+    feedbackEl.textContent = 'Colle un code ou clique sur « Exemple bug » avant de lancer l’IA.';
+    return;
+  }
 
   const btn = document.querySelector('#fixCodeBtn');
   const box = document.querySelector('#aiResultBox');
   const out = document.querySelector('#aiOutput');
-  const apiKey = localStorage.getItem(STORAGE_KEYS.apiKey)?.trim();
+  const apiKey = readStorage(STORAGE_KEYS.apiKey)?.trim();
 
   btn.disabled = true;
   btn.textContent = 'Traitement IA...';
@@ -1068,9 +1140,7 @@ document.querySelector('#aiFixForm').addEventListener('submit', async e => {
       ? await callAiFixer({ mode, lang, provider, customModel, apiKey, code, errorLog })
       : localFallbackFix(lang, code, errorLog);
   } catch (err) {
-    out.textContent = `Erreur : ${err.message}
-
-${localFallbackFix(lang, code, errorLog)}`;
+    out.textContent = `Erreur : ${err.message}\n\n${localFallbackFix(lang, code, errorLog)}`;
   } finally {
     btn.disabled = false;
     btn.textContent = "✦ Lancer l'IA";
@@ -1078,26 +1148,48 @@ ${localFallbackFix(lang, code, errorLog)}`;
 });
 
 function extractCodeBlock(text) {
-  const match = text.match(/```[a-zA-Z0-9_-]*
-([\s\S]*?)```/);
+  const match = text.match(/```[a-zA-Z0-9_-]*\n([\s\S]*?)```/);
   return match ? match[1].trim() : text.trim();
+}
+
+async function copyTextSafe(text) {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 document.querySelector('#copyCodeOnlyBtn').addEventListener('click', async () => {
   const txt = document.querySelector('#aiOutput').textContent;
   if (!txt) return;
-  await navigator.clipboard.writeText(extractCodeBlock(txt));
+  const ok = await copyTextSafe(extractCodeBlock(txt));
   const btn = document.querySelector('#copyCodeOnlyBtn');
-  btn.textContent = 'Code copié !';
+  btn.textContent = ok ? 'Code copié !' : 'Copie impossible';
   setTimeout(() => { btn.textContent = 'Copier le code'; }, 1400);
 });
 
 document.querySelector('#copyResultBtn').addEventListener('click', async () => {
   const txt = document.querySelector('#aiOutput').textContent;
   if (!txt) return;
-  await navigator.clipboard.writeText(txt);
+  const ok = await copyTextSafe(txt);
   const btn = document.querySelector('#copyResultBtn');
-  btn.textContent = 'Copié !';
+  btn.textContent = ok ? 'Copié !' : 'Copie impossible';
   setTimeout(() => { btn.textContent = 'Tout copier'; }, 1400);
 });
 
@@ -1130,5 +1222,7 @@ if (savedSessionEmail) {
 }
 
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js?v=3.4.0').catch(() => {});
+  });
 }

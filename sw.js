@@ -1,5 +1,5 @@
-const CACHE = 'bot-studio-v3.2.0';
-const ASSETS = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest'];
+const CACHE = 'bot-studio-v3.4.0';
+const ASSETS = ['./', './index.html', './style.css?v=3.4.0', './app.js?v=3.4.0', './manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));

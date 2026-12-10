@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#070913">
   <meta name="description" content="Bot Studio — Plateforme Discord Bot Manager, Correcteur IA & Espace Créateur">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css">
-  <title>Bot Studio · v3.2.0</title>
+  <link rel="stylesheet" href="style.css?v=3.4.0">
+  <title>Bot Studio · v3.4.0</title>
 </head>
 <body>
   <!-- ÉCRAN DE CONNEXION / INSCRIPTION OBLIGATOIRE -->
@@ -16,7 +16,7 @@
       <div class="auth-brand">
         <div class="brand-mark lg">B</div>
         <div>
-          <span class="eyebrow">ACCÈS SÉCURISÉ · <span class="version-inline">v3.2.0</span></span>
+          <span class="eyebrow">ACCÈS SÉCURISÉ · <span class="version-inline">v3.4.0</span></span>
           <h1>Bot Studio<span>.</span></h1>
         </div>
       </div>
@@ -27,7 +27,7 @@
         <button type="button" class="auth-tab" data-auth-mode="register">Créer un compte</button>
       </div>
 
-      <form id="authForm">
+      <form id="authForm" novalidate>
         <div id="registerFields" class="hidden">
           <label>Pseudo affiché
             <input id="authPseudo" type="text" maxlength="24" placeholder="Ex. Hayden">
@@ -54,7 +54,7 @@
       </form>
 
       <div class="auth-foot">
-        <span>Bot Studio <strong class="version-inline">v3.2.0</strong></span>
+        <span>Bot Studio <strong class="version-inline">v3.4.0</strong></span>
         <small>Made With ❤️</small>
       </div>
     </div>
@@ -68,7 +68,7 @@
         <div>
           <div class="brand-title-row">
             <strong>Bot Studio</strong>
-            <span class="version-badge" id="headerVersionBadge">v3.2.0</span>
+            <span class="version-badge" id="headerVersionBadge">v3.4.0</span>
           </div>
           <small>DISCORD CONTROL CENTER</small>
         </div>
@@ -90,7 +90,7 @@
       <section class="hero-card">
         <div class="hero-top">
           <div>
-            <p class="eyebrow">ESPACE DE TRAVAIL · <span id="heroVersionTag">v3.2.0</span></p>
+            <p class="eyebrow">ESPACE DE TRAVAIL · <span id="heroVersionTag">v3.4.0</span></p>
             <h1>Salut, <span id="heroUsername">développeur</span><span class="dot">.</span></h1>
             <p class="muted" id="heroRoleDesc">Crée tes projets, modifie ton code et mets tes bots en ligne facilement.</p>
           </div>
@@ -195,7 +195,7 @@
           <button type="button" class="ghost-btn" id="loadSampleBtn">Exemple bug</button>
         </section>
 
-        <form id="aiFixForm" class="glass-panel">
+        <form id="aiFixForm" class="glass-panel" novalidate>
           <div class="ai-row">
             <label>Mode
               <select id="aiMode">
@@ -228,6 +228,8 @@
           <label>Code source ou description
             <textarea id="codeInput" rows="8" placeholder="Colle ici ton code Discord à corriger ou décris la commande à créer..." required></textarea>
           </label>
+
+          <p id="aiFeedback" class="feedback" role="status"></p>
 
           <div class="btn-row">
             <button type="submit" class="primary-btn" id="fixCodeBtn">✦ Lancer l'IA</button>
@@ -268,7 +270,7 @@
           </div>
         </div>
 
-        <form id="settingsForm" class="glass-panel mt-14">
+        <form id="settingsForm" class="glass-panel mt-14" novalidate>
           <label>Clé API IA (OpenRouter ou Groq)
             <input id="apiKeyInput" type="password" autocomplete="off" placeholder="sk-or-... ou gsk_...">
           </label>
@@ -284,6 +286,7 @@
           <p class="form-hint">Sans Supabase, tes comptes et annonces fonctionnent immédiatement en local. Avec Supabase, les annonces du Créateur arrivent en temps réel sur tous les téléphones.</p>
           <div class="btn-row">
             <button type="submit" class="primary-btn">Enregistrer</button>
+            <button type="button" class="ghost-btn" id="forceRefreshAppBtn">Vider le cache & recharger</button>
           </div>
           <p id="settingsFeedback" class="feedback" role="status"></p>
         </form>
@@ -291,25 +294,25 @@
 
       <footer class="app-footer">
         <div>Made With ❤️</div>
-        <div class="footer-version" id="footerVersionText">Bot Studio · Version v3.2.0</div>
+        <div class="footer-version" id="footerVersionText">Bot Studio · Version v3.4.0</div>
       </footer>
     </main>
 
     <!-- BARRE DE NAVIGATION BASSE -->
     <nav class="bottom-nav" aria-label="Navigation principale">
-      <a class="active" data-tab="dashboard" href="#dashboard"><span>▦</span>Studio</a>
-      <a data-tab="mail" href="#mail" class="nav-mail-link">
+      <button type="button" class="nav-btn active" data-tab="dashboard"><span>▦</span>Studio</button>
+      <button type="button" class="nav-btn nav-mail-link" data-tab="mail">
         <span>✉</span>Mail
         <i id="navMailDot" class="nav-dot hidden"></i>
-      </a>
-      <a data-tab="ai" href="#ai"><span>✦</span>AI Fix</a>
-      <a data-tab="settings" href="#settings"><span>⚙</span>Compte</a>
+      </button>
+      <button type="button" class="nav-btn" data-tab="ai"><span>✦</span>AI Fix</button>
+      <button type="button" class="nav-btn" data-tab="settings"><span>⚙</span>Compte</button>
     </nav>
   </div>
 
   <!-- MODALE NOUVEAU BOT (CRÉATION COMPLÈTE) -->
-  <dialog id="botDialog">
-    <form method="dialog" id="botForm">
+  <dialog id="botDialog" class="studio-modal">
+    <form id="botForm" novalidate>
       <div class="dialog-head">
         <div>
           <p class="eyebrow">NOUVEAU PROJET</p>
@@ -339,12 +342,13 @@
       <label>Token Discord du bot (optionnel — pour connexion Discord réelle)
         <input id="botTokenInput" type="password" autocomplete="off" placeholder="MTEx... (gardé uniquement sur ton appareil)">
       </label>
+      <p id="botFormError" class="auth-error" role="alert"></p>
       <button type="submit" class="primary-btn full">Créer le projet</button>
     </form>
   </dialog>
 
   <!-- MODALE ÉDITEUR DE CODE & MISE EN LIGNE -->
-  <dialog id="codeModal">
+  <dialog id="codeModal" class="studio-modal">
     <div class="dialog-head">
       <div>
         <p class="eyebrow">ÉDITEUR & CONNEXION DISCORD</p>
@@ -377,8 +381,8 @@
   </dialog>
 
   <!-- MODALE ENVOI D'ANNONCE (CRÉATEUR UNIQUEMENT) -->
-  <dialog id="broadcastDialog">
-    <form method="dialog" id="broadcastForm">
+  <dialog id="broadcastDialog" class="studio-modal">
+    <form id="broadcastForm" novalidate>
       <div class="dialog-head">
         <div>
           <p class="eyebrow">DIFFUSION CRÉATEUR</p>
@@ -395,15 +399,16 @@
         </select>
       </label>
       <label>Titre du message
-        <input id="mailSubject" maxlength="60" placeholder="Ex. Nouvelle version v3.2.0 disponible !" required>
+        <input id="mailSubject" maxlength="60" placeholder="Ex. Nouvelle version v3.4.0 disponible !" required>
       </label>
       <label>Contenu du message
         <textarea id="mailBody" rows="5" placeholder="Écris ton annonce pour tous les utilisateurs de Bot Studio..." required></textarea>
       </label>
+      <p id="broadcastError" class="auth-error" role="alert"></p>
       <button type="submit" class="primary-btn full">Envoyer à tous les utilisateurs</button>
     </form>
   </dialog>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=3.4.0"></script>
 </body>
 </html>
