@@ -3,48 +3,137 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#090b16">
-  <meta name="description" content="Bot Studio — tableau de bord et assistant IA pour bots Discord">
+  <meta name="theme-color" content="#070913">
+  <meta name="description" content="Bot Studio — Plateforme Discord Bot Manager, Correcteur IA & Espace Créateur">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
-  <title>Bot Studio</title>
+  <title>Bot Studio · v3.2.0</title>
 </head>
 <body>
-  <div class="app-shell">
+  <!-- ÉCRAN DE CONNEXION / INSCRIPTION OBLIGATOIRE -->
+  <div id="authGate" class="auth-gate">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-mark lg">B</div>
+        <div>
+          <span class="eyebrow">ACCÈS SÉCURISÉ · <span class="version-inline">v3.2.0</span></span>
+          <h1>Bot Studio<span>.</span></h1>
+        </div>
+      </div>
+      <p class="auth-subtitle">Crée ton compte ou connecte-toi pour créer tes projets, éditer ton code, lancer tes bots et recevoir les annonces.</p>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" data-auth-mode="login">Connexion</button>
+        <button type="button" class="auth-tab" data-auth-mode="register">Créer un compte</button>
+      </div>
+
+      <form id="authForm">
+        <div id="registerFields" class="hidden">
+          <label>Pseudo affiché
+            <input id="authPseudo" type="text" maxlength="24" placeholder="Ex. Hayden">
+          </label>
+        </div>
+
+        <label>Adresse e-mail
+          <input id="authEmail" type="email" autocomplete="email" placeholder="toi@exemple.com" required>
+        </label>
+
+        <label>Mot de passe
+          <input id="authPassword" type="password" autocomplete="current-password" placeholder="••••••••" required>
+        </label>
+
+        <div id="creatorCodeWrap" class="hidden">
+          <label>Code Créateur (optionnel — réservé au fondateur)
+            <input id="authCreatorCode" type="password" placeholder="Laisse vide pour un compte membre">
+          </label>
+        </div>
+
+        <p id="authError" class="auth-error" role="alert"></p>
+
+        <button type="submit" class="primary-btn full" id="authSubmitBtn">Se connecter</button>
+      </form>
+
+      <div class="auth-foot">
+        <span>Bot Studio <strong class="version-inline">v3.2.0</strong></span>
+        <small>Made With ❤️</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- APPLICATION PRINCIPALE -->
+  <div id="appShell" class="app-shell hidden">
     <header class="topbar">
       <div class="brand">
         <div class="brand-mark">B</div>
         <div>
-          <strong>Bot Studio</strong>
+          <div class="brand-title-row">
+            <strong>Bot Studio</strong>
+            <span class="version-badge" id="headerVersionBadge">v3.2.0</span>
+          </div>
           <small>DISCORD CONTROL CENTER</small>
         </div>
       </div>
-      <button type="button" class="avatar" id="quickAiBtn" aria-label="Correcteur IA" title="Ouvrir le correcteur IA">AI</button>
+
+      <div class="topbar-actions">
+        <button type="button" class="icon-pill" id="topMailBtn" aria-label="Boîte Mail">
+          ✉ <span id="topUnreadBadge" class="badge hidden">0</span>
+        </button>
+        <button type="button" class="user-chip" id="userChipBtn" title="Mon compte">
+          <span id="userAvatarLetter">U</span>
+          <span id="rolePill" class="role-tag">MEMBRE</span>
+        </button>
+      </div>
     </header>
 
     <main>
-      <section class="welcome">
-        <div>
-          <p class="eyebrow">TON ESPACE DE TRAVAIL</p>
-          <h1>Salut, développeur<span>.</span></h1>
-          <p class="muted">Gère tes projets et corrige ton code Discord avec l'IA.</p>
+      <!-- HERO + STATUT GLOBAL -->
+      <section class="hero-card">
+        <div class="hero-top">
+          <div>
+            <p class="eyebrow">ESPACE DE TRAVAIL · <span id="heroVersionTag">v3.2.0</span></p>
+            <h1>Salut, <span id="heroUsername">développeur</span><span class="dot">.</span></h1>
+            <p class="muted" id="heroRoleDesc">Crée tes projets, modifie ton code et mets tes bots en ligne facilement.</p>
+          </div>
+          <div class="status-cluster">
+            <div class="status-pill online" id="globalServiceStatus">
+              <span class="pulse-dot"></span>
+              <span id="globalStatusText">Systèmes opérationnels</span>
+            </div>
+            <div class="status-pill ai" id="aiStatusPill">
+              <span class="pulse-dot purple-dot"></span>
+              <span id="aiStatusText">Mode démo IA</span>
+            </div>
+          </div>
         </div>
-        <div class="status-pill" id="aiStatusPill"><i></i> IA prête</div>
-      </section>
 
-      <section class="stats">
-        <article class="stat-card">
-          <span class="stat-icon purple">◈</span>
-          <span class="stat-label">PROJETS</span>
-          <b id="projectCount">0</b>
-          <small>Projets enregistrés</small>
-        </article>
-        <article class="stat-card">
-          <span class="stat-icon green">●</span>
-          <span class="stat-label">EN LIGNE</span>
-          <b id="onlineCount">0</b>
-          <small>Bots actifs</small>
-        </article>
+        <div class="stats">
+          <article class="stat-card">
+            <div class="stat-head">
+              <span class="stat-icon purple">◈</span>
+              <span class="stat-label">MES PROJETS</span>
+            </div>
+            <b id="projectCount">0</b>
+            <small>Bots enregistrés</small>
+          </article>
+
+          <article class="stat-card">
+            <div class="stat-head">
+              <span class="stat-icon green">●</span>
+              <span class="stat-label">EN LIGNE</span>
+            </div>
+            <b id="onlineCount">0</b>
+            <small>Instances actives</small>
+          </article>
+
+          <article class="stat-card">
+            <div class="stat-head">
+              <span class="stat-icon gold">✉</span>
+              <span class="stat-label">BOÎTE MAIL</span>
+            </div>
+            <b id="mailCount">0</b>
+            <small id="mailUnreadHint">0 non lu</small>
+          </article>
+        </div>
       </section>
 
       <!-- VUE DASHBOARD -->
@@ -58,13 +147,42 @@
         </section>
         <div id="botList" class="bot-list"></div>
 
-        <section class="notice">
-          <div class="notice-icon">✦</div>
-          <div>
-            <b>Assistant IA & stockage local</b>
-            <p>Tes projets et ta clé API sont enregistrés localement dans ton navigateur. Ne colle jamais de token secret Discord dans tes prompts IA.</p>
+        <!-- PANNEAU SPÉCIAL CRÉATEUR -->
+        <section id="creatorBanner" class="creator-panel hidden">
+          <div class="creator-panel-head">
+            <div>
+              <span class="creator-badge">👑 COMPTE CRÉATEUR</span>
+              <h3>Console d'administration & Diffusion</h3>
+            </div>
+            <button type="button" class="primary-btn" id="openBroadcastBtn">✉ Envoyer une annonce</button>
+          </div>
+          <p class="muted">En tant que créateur, tu peux publier des annonces officielles dans la boîte Mail de tous les utilisateurs et changer le statut global de la plateforme.</p>
+          <div class="creator-controls">
+            <label>Statut global de Bot Studio
+              <select id="creatorGlobalStatusSelect">
+                <option value="operational">🟢 Systèmes opérationnels (100%)</option>
+                <option value="update">🟣 Mise à jour / Nouveautés en cours</option>
+                <option value="maintenance">🟠 Maintenance programmée</option>
+              </select>
+            </label>
           </div>
         </section>
+      </div>
+
+      <!-- VUE BOÎTE MAIL (ANNONCES DU CRÉATEUR) -->
+      <div id="view-mail" class="view">
+        <section class="section-head">
+          <div>
+            <p class="eyebrow">MESSAGERIE OFFICIELLE</p>
+            <h2>Boîte Mail</h2>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="ghost-btn" id="markAllReadBtn">Tout marquer lu</button>
+            <button type="button" class="primary-btn hidden" id="mailNewAnnounceBtn">＋ Annonce</button>
+          </div>
+        </section>
+
+        <div id="mailList" class="mail-list"></div>
       </div>
 
       <!-- VUE CORRECTEUR IA -->
@@ -77,7 +195,7 @@
           <button type="button" class="ghost-btn" id="loadSampleBtn">Exemple bug</button>
         </section>
 
-        <form id="aiFixForm" class="ai-panel">
+        <form id="aiFixForm" class="glass-panel">
           <div class="ai-row">
             <label>Mode
               <select id="aiMode">
@@ -104,11 +222,11 @@
           </label>
 
           <label>Erreur / Consigne (optionnel)
-            <input id="errorLog" type="text" placeholder="Ex. TypeError: Cannot read properties of undefined ou 'Système de tickets'">
+            <input id="errorLog" type="text" placeholder="Ex. ReferenceError: client is not defined ou 'Système de tickets'">
           </label>
 
           <label>Code source ou description
-            <textarea id="codeInput" rows="9" placeholder="Colle ici ton code Discord à corriger ou décris la commande à créer..." required></textarea>
+            <textarea id="codeInput" rows="8" placeholder="Colle ici ton code Discord à corriger ou décris la commande à créer..." required></textarea>
           </label>
 
           <div class="btn-row">
@@ -117,7 +235,7 @@
           </div>
         </form>
 
-        <div id="aiResultBox" class="ai-result hidden">
+        <div id="aiResultBox" class="glass-panel result-box hidden">
           <div class="result-head">
             <strong>Résultat IA</strong>
             <div class="btn-row">
@@ -130,41 +248,66 @@
         </div>
       </div>
 
-      <!-- VUE RÉGLAGES -->
+      <!-- VUE RÉGLAGES & COMPTE -->
       <div id="view-settings" class="view">
         <section class="section-head">
           <div>
-            <p class="eyebrow">CONFIGURATION</p>
+            <p class="eyebrow">COMPTE & CONFIGURATION</p>
             <h2>Réglages</h2>
           </div>
+          <button type="button" class="danger-btn" id="logoutBtn">Déconnexion</button>
         </section>
 
-        <form id="settingsForm" class="ai-panel">
-          <label>Clé API IA (stockée en localStorage)
+        <div class="glass-panel account-summary">
+          <div class="account-row">
+            <div>
+              <strong id="settingsAccountName">Utilisateur</strong>
+              <small id="settingsAccountEmail">email@exemple.com</small>
+            </div>
+            <span id="settingsRoleBadge" class="role-tag">MEMBRE</span>
+          </div>
+        </div>
+
+        <form id="settingsForm" class="glass-panel mt-14">
+          <label>Clé API IA (OpenRouter ou Groq)
             <input id="apiKeyInput" type="password" autocomplete="off" placeholder="sk-or-... ou gsk_...">
           </label>
           <label>Modèle personnalisé (optionnel)
             <input id="modelInput" type="text" placeholder="Ex. openrouter/free ou llama-3.3-70b-versatile">
           </label>
-          <p class="form-hint">Sans clé API, le correcteur utilise un diagnostic local automatique pour les erreurs fréquentes.</p>
+          <label>URL Supabase (optionnel — sync cloud multi-appareils)
+            <input id="supabaseUrlInput" type="url" placeholder="https://xxxx.supabase.co">
+          </label>
+          <label>Clé publique Supabase Anon Key (optionnel)
+            <input id="supabaseKeyInput" type="password" placeholder="eyJhbGciOi...">
+          </label>
+          <p class="form-hint">Sans Supabase, tes comptes et annonces fonctionnent immédiatement en local. Avec Supabase, les annonces du Créateur arrivent en temps réel sur tous les téléphones.</p>
           <div class="btn-row">
             <button type="submit" class="primary-btn">Enregistrer</button>
-            <button type="button" class="ghost-btn" id="resetDataBtn">Réinitialiser</button>
           </div>
           <p id="settingsFeedback" class="feedback" role="status"></p>
         </form>
       </div>
 
-      <footer class="app-footer">Made With ❤️</footer>
+      <footer class="app-footer">
+        <div>Made With ❤️</div>
+        <div class="footer-version" id="footerVersionText">Bot Studio · Version v3.2.0</div>
+      </footer>
     </main>
 
+    <!-- BARRE DE NAVIGATION BASSE -->
     <nav class="bottom-nav" aria-label="Navigation principale">
-      <a class="active" data-tab="dashboard" href="#dashboard"><span>▦</span>Dashboard</a>
+      <a class="active" data-tab="dashboard" href="#dashboard"><span>▦</span>Studio</a>
+      <a data-tab="mail" href="#mail" class="nav-mail-link">
+        <span>✉</span>Mail
+        <i id="navMailDot" class="nav-dot hidden"></i>
+      </a>
       <a data-tab="ai" href="#ai"><span>✦</span>AI Fix</a>
-      <a data-tab="settings" href="#settings"><span>⚙</span>Réglages</a>
+      <a data-tab="settings" href="#settings"><span>⚙</span>Compte</a>
     </nav>
   </div>
 
+  <!-- MODALE NOUVEAU BOT (CRÉATION COMPLÈTE) -->
   <dialog id="botDialog">
     <form method="dialog" id="botForm">
       <div class="dialog-head">
@@ -179,30 +322,86 @@
       </label>
       <label>Langage
         <select id="botLanguage">
-          <option>JavaScript</option>
-          <option>Python</option>
+          <option value="JavaScript">JavaScript (Discord.js)</option>
+          <option value="Python">Python (discord.py)</option>
         </select>
       </label>
-      <p class="form-hint">Ton projet sera enregistré localement dans Bot Studio.</p>
+      <label>Préfixe de commande
+        <input id="botPrefix" maxlength="6" value="!" placeholder="Ex. ! ou + ou $">
+      </label>
+      <label>Modèle de départ
+        <select id="botTemplate">
+          <option value="basic">Bot de base (!ping, !aide)</option>
+          <option value="moderation">Modération (!kick, !ban, !clear)</option>
+          <option value="ticket">Système de tickets (!ticket)</option>
+        </select>
+      </label>
+      <label>Token Discord du bot (optionnel — pour connexion Discord réelle)
+        <input id="botTokenInput" type="password" autocomplete="off" placeholder="MTEx... (gardé uniquement sur ton appareil)">
+      </label>
       <button type="submit" class="primary-btn full">Créer le projet</button>
     </form>
   </dialog>
 
+  <!-- MODALE ÉDITEUR DE CODE & MISE EN LIGNE -->
   <dialog id="codeModal">
     <div class="dialog-head">
       <div>
-        <p class="eyebrow">ÉDITEUR LOCAL</p>
+        <p class="eyebrow">ÉDITEUR & CONNEXION DISCORD</p>
         <h2 id="modalBotTitle">Code du bot</h2>
       </div>
       <button type="button" class="close" id="closeCodeModalBtn" aria-label="Fermer">×</button>
     </div>
+
+    <div class="modal-meta-bar">
+      <span id="modalBotBadge" class="meta-pill">JavaScript · Préfixe !</span>
+      <span id="modalLivePill" class="meta-pill status-off">● Hors ligne</span>
+    </div>
+
+    <label>Token Discord du bot (pour mettre ce bot en ligne sur Discord)
+      <input id="modalBotToken" type="password" autocomplete="off" placeholder="Colle ici le Token de ton bot Discord...">
+    </label>
+
     <label>Script du projet
       <textarea id="botScriptEditor" rows="10" placeholder="Colle ou écris le code de ce bot..."></textarea>
     </label>
+
     <div class="btn-row">
-      <button type="button" class="primary-btn" id="saveBotCodeBtn">Enregistrer le code</button>
+      <button type="button" class="primary-btn" id="saveBotCodeBtn">Enregistrer</button>
+      <button type="button" class="ghost-btn" id="modalToggleOnlineBtn">Mettre en ligne</button>
+      <button type="button" class="ghost-btn" id="downloadBotFileBtn">Télécharger</button>
       <button type="button" class="ghost-btn" id="sendToAiBtn">Corriger avec l'IA</button>
     </div>
+
+    <p id="modalBotLog" class="modal-log" role="status"></p>
+  </dialog>
+
+  <!-- MODALE ENVOI D'ANNONCE (CRÉATEUR UNIQUEMENT) -->
+  <dialog id="broadcastDialog">
+    <form method="dialog" id="broadcastForm">
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow">DIFFUSION CRÉATEUR</p>
+          <h2>Nouvelle annonce Mail</h2>
+        </div>
+        <button type="button" class="close" id="closeBroadcastBtn" aria-label="Fermer">×</button>
+      </div>
+      <label>Catégorie
+        <select id="mailCategory">
+          <option value="Mise à jour">🚀 Mise à jour</option>
+          <option value="Annonce officielle">📢 Annonce officielle</option>
+          <option value="Maintenance">🛠️ Maintenance</option>
+          <option value="Événement">✨ Événement</option>
+        </select>
+      </label>
+      <label>Titre du message
+        <input id="mailSubject" maxlength="60" placeholder="Ex. Nouvelle version v3.2.0 disponible !" required>
+      </label>
+      <label>Contenu du message
+        <textarea id="mailBody" rows="5" placeholder="Écris ton annonce pour tous les utilisateurs de Bot Studio..." required></textarea>
+      </label>
+      <button type="submit" class="primary-btn full">Envoyer à tous les utilisateurs</button>
+    </form>
   </dialog>
 
   <script src="app.js"></script>

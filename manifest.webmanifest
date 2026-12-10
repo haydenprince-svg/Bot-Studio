@@ -1,10 +1,10 @@
 {
   "name": "Bot Studio",
   "short_name": "Bot Studio",
-  "description": "Gestionnaire de projets et assistant IA pour bots Discord",
+  "description": "Plateforme Discord Bot Manager, Correcteur IA & Espace Créateur (v3.2.0)",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#090b16",
-  "theme_color": "#090b16",
+  "background_color": "#070913",
+  "theme_color": "#070913",
   "icons": []
 }
