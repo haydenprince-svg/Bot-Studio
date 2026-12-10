@@ -143,7 +143,10 @@
             <p class="eyebrow">WORKSPACE</p>
             <h2>Mes bots</h2>
           </div>
-          <button type="button" class="primary-btn" id="newBotBtn">＋ Nouveau bot</button>
+          <div class="btn-row" style="margin-top:0">
+            <button type="button" class="ghost-btn" id="allBotsOfflineBtn">Tout couper</button>
+            <button type="button" class="primary-btn" id="newBotBtn">＋ Nouveau bot</button>
+          </div>
         </section>
         <div id="botList" class="bot-list"></div>
 
@@ -154,7 +157,10 @@
               <span class="creator-badge">👑 COMPTE CRÉATEUR</span>
               <h3>Console d'administration & Diffusion</h3>
             </div>
-            <button type="button" class="primary-btn" id="openBroadcastBtn">✉ Envoyer une annonce</button>
+            <div class="btn-row" style="margin-top:0">
+              <button type="button" class="ghost-btn" id="applyCreatorStatusBtn">Appliquer le statut</button>
+              <button type="button" class="primary-btn" id="openBroadcastBtn">✉ Envoyer une annonce</button>
+            </div>
           </div>
           <p class="muted">En tant que créateur, tu peux publier des annonces officielles dans la boîte Mail de tous les utilisateurs et changer le statut global de la plateforme.</p>
           <div class="creator-controls">
@@ -165,6 +171,7 @@
                 <option value="maintenance">🟠 Maintenance programmée</option>
               </select>
             </label>
+            <p id="creatorFeedback" class="feedback" role="status"></p>
           </div>
         </section>
       </div>
@@ -176,7 +183,8 @@
             <p class="eyebrow">MESSAGERIE OFFICIELLE</p>
             <h2>Boîte Mail</h2>
           </div>
-          <div class="btn-row">
+          <div class="btn-row" style="margin-top:0">
+            <button type="button" class="ghost-btn" id="refreshMailBtn">Actualiser</button>
             <button type="button" class="ghost-btn" id="markAllReadBtn">Tout marquer lu</button>
             <button type="button" class="primary-btn hidden" id="mailNewAnnounceBtn">＋ Annonce</button>
           </div>
@@ -244,6 +252,7 @@
               <button type="button" class="ghost-btn" id="copyCodeOnlyBtn">Copier le code</button>
               <button type="button" class="ghost-btn" id="copyResultBtn">Tout copier</button>
               <button type="button" class="ghost-btn" id="downloadResultBtn">Télécharger</button>
+              <button type="button" class="ghost-btn" id="saveAiToBotBtn">Sauver dans un bot</button>
             </div>
           </div>
           <pre id="aiOutput"></pre>
@@ -286,6 +295,7 @@
           <p class="form-hint">Sans Supabase, tes comptes et annonces fonctionnent immédiatement en local. Avec Supabase, les annonces du Créateur arrivent en temps réel sur tous les téléphones.</p>
           <div class="btn-row">
             <button type="submit" class="primary-btn">Enregistrer</button>
+            <button type="button" class="ghost-btn" id="resetSettingsBtn">Réinitialiser</button>
             <button type="button" class="ghost-btn" id="forceRefreshAppBtn">Vider le cache & recharger</button>
           </div>
           <p id="settingsFeedback" class="feedback" role="status"></p>

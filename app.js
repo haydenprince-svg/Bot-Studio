@@ -262,10 +262,35 @@ function applyGlobalStatus() {
   }
 }
 
-document.querySelector('#creatorGlobalStatusSelect').addEventListener('change', e => {
+function setGlobalPlatformStatus(statusValue, showFeedback = false) {
   if (currentUser?.role !== 'creator') return;
-  writeStorage(STORAGE_KEYS.globalStatus, e.target.value);
+  writeStorage(STORAGE_KEYS.globalStatus, statusValue);
   applyGlobalStatus();
+  if (showFeedback) {
+    const fb = document.querySelector('#creatorFeedback');
+    if (fb) fb.textContent = '✅ Statut global mis à jour pour la plateforme.';
+  }
+}
+
+document.querySelector('#creatorGlobalStatusSelect').addEventListener('change', e => {
+  setGlobalPlatformStatus(e.target.value, true);
+});
+
+document.querySelector('#applyCreatorStatusBtn').addEventListener('click', () => {
+  const val = document.querySelector('#creatorGlobalStatusSelect').value;
+  setGlobalPlatformStatus(val, true);
+});
+
+document.querySelector('#allBotsOfflineBtn').addEventListener('click', () => {
+  const bots = getUserBots();
+  bots.forEach((b, idx) => {
+    stopLiveBot(getBotSessionId(b));
+    b.online = false;
+    b.connecting = false;
+    b.statusText = 'Hors ligne';
+  });
+  saveUserBots(bots);
+  renderBots();
 });
 
 /* NAVIGATION ONGLETS */
@@ -913,6 +938,10 @@ document.querySelector('#mailList').addEventListener('click', e => {
   }
 });
 
+document.querySelector('#refreshMailBtn').addEventListener('click', () => {
+  renderMail();
+});
+
 document.querySelector('#markAllReadBtn').addEventListener('click', () => {
   const mails = loadJson(STORAGE_KEYS.mail, []);
   setReadMailIds(mails.map(m => m.id));
@@ -1004,6 +1033,18 @@ document.querySelector('#settingsForm').addEventListener('submit', e => {
   if (sbKey) writeStorage(STORAGE_KEYS.sbKey, sbKey); else removeStorage(STORAGE_KEYS.sbKey);
 
   document.querySelector('#settingsFeedback').textContent = 'Configuration enregistrée.';
+  renderBots();
+  renderMail();
+});
+
+document.querySelector('#resetSettingsBtn').addEventListener('click', () => {
+  removeStorage(STORAGE_KEYS.apiKey);
+  removeStorage(STORAGE_KEYS.provider);
+  removeStorage(STORAGE_KEYS.model);
+  removeStorage(STORAGE_KEYS.sbUrl);
+  removeStorage(STORAGE_KEYS.sbKey);
+  loadSettings();
+  document.querySelector('#settingsFeedback').textContent = 'Paramètres réinitialisés.';
   renderBots();
   renderMail();
 });
@@ -1204,6 +1245,37 @@ document.querySelector('#downloadResultBtn').addEventListener('click', () => {
   a.download = ext === 'py' ? 'bot.py' : 'index.js';
   a.click();
   URL.revokeObjectURL(url);
+});
+
+document.querySelector('#saveAiToBotBtn').addEventListener('click', () => {
+  if (!currentUser) return;
+  const txt = document.querySelector('#aiOutput').textContent;
+  if (!txt) return;
+  const extracted = extractCodeBlock(txt);
+  const isPy = document.querySelector('#codeLang').value.includes('Python');
+  const bots = getUserBots();
+  const targetIdx = bots.findIndex(b => (b.language === 'Python') === isPy);
+  if (targetIdx >= 0) {
+    bots[targetIdx].code = extracted;
+    saveUserBots(bots);
+    renderBots();
+    document.querySelector('#aiFeedback').textContent = `✅ Code enregistré dans le bot « ${bots[targetIdx].name} ».`;
+  } else {
+    bots.push({
+      id: `bot_${Date.now()}`,
+      name: isPy ? 'Bot IA Python' : 'Bot IA JavaScript',
+      language: isPy ? 'Python' : 'JavaScript',
+      prefix: '!',
+      template: 'basic',
+      token: '',
+      online: false,
+      statusText: 'Hors ligne',
+      code: extracted
+    });
+    saveUserBots(bots);
+    renderBots();
+    document.querySelector('#aiFeedback').textContent = '✅ Nouveau bot créé avec le code IA.';
+  }
 });
 
 function renderAll() {
