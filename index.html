@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090b16">
+  <meta name="description" content="Bot Studio — tableau de bord de gestion de bots Discord">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <title>Bot Studio</title>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand"><div class="brand-mark">B</div><div><strong>Bot Studio</strong><small>DISCORD CONTROL CENTER</small></div></div>
+      <button class="avatar" aria-label="Profil">BS</button>
+    </header>
+
+    <main>
+      <section class="welcome">
+        <div><p class="eyebrow">TON ESPACE DE TRAVAIL</p><h1>Salut, développeur<span>.</span></h1>
+        <p class="muted">Gère tes bots Discord depuis un seul endroit.</p></div>
+        <div class="status-pill"><i></i> Interface prête</div>
+      </section>
+
+      <section class="stats">
+        <article class="stat-card"><span class="stat-icon purple">◈</span><span class="stat-label">PROJETS</span><b id="projectCount">0</b><small>Projets enregistrés</small></article>
+        <article class="stat-card"><span class="stat-icon green">●</span><span class="stat-label">EN LIGNE</span><b id="onlineCount">0</b><small>Bots actifs</small></article>
+      </section>
+
+      <section class="section-head"><div><p class="eyebrow">WORKSPACE</p><h2>Mes bots</h2></div><button class="primary-btn" id="newBotBtn">＋ Nouveau bot</button></section>
+      <div id="botList" class="bot-list"></div>
+
+      <section class="notice">
+        <div class="notice-icon">✦</div><div><b>Hébergement sécurisé à venir</b><p>Cette première version est une interface de démonstration. Le déploiement réel 24h/24 nécessite un backend et des serveurs isolés. Aucun token Discord n'est demandé ni stocké ici.</p></div>
+      </section>
+    </main>
+    <nav class="bottom-nav"><a class="active" href="#"><span>▦</span>Dashboard</a><a href="#bots"><span>⌘</span>Projets</a><a href="#settings"><span>⚙</span>Réglages</a></nav>
+  </div>
+
+  <dialog id="botDialog">
+    <form method="dialog" id="botForm">
+      <div class="dialog-head"><div><p class="eyebrow">NOUVEAU PROJET</p><h2>Créer un bot</h2></div><button class="close" value="cancel" aria-label="Fermer">×</button></div>
+      <label>Nom du bot<input id="botName" maxlength="32" placeholder="Ex. Modération communautaire" required></label>
+      <label>Langage<select id="botLanguage"><option>Python</option><option>JavaScript</option></select></label>
+      <p class="form-hint">Tu pourras ajouter tes fichiers de code dans une prochaine version.</p>
+      <button class="primary-btn full" value="default">Créer le projet</button>
+    </form>
+  </dialog>
+  <script src="app.js"></script>
+</body>
+</html>
