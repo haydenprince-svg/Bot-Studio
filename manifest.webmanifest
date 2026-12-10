@@ -1,7 +1,7 @@
 {
   "name": "Bot Studio",
   "short_name": "Bot Studio",
-  "description": "Gestionnaire de projets de bots Discord",
+  "description": "Gestionnaire de projets et assistant IA pour bots Discord",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#090b16",

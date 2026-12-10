@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090b16">
-  <meta name="description" content="Bot Studio — tableau de bord de gestion de bots Discord">
+  <meta name="description" content="Bot Studio — tableau de bord et assistant IA pour bots Discord">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
   <title>Bot Studio</title>
@@ -12,41 +12,199 @@
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <div class="brand"><div class="brand-mark">B</div><div><strong>Bot Studio</strong><small>DISCORD CONTROL CENTER</small></div></div>
-      <button class="avatar" aria-label="Profil">BS</button>
+      <div class="brand">
+        <div class="brand-mark">B</div>
+        <div>
+          <strong>Bot Studio</strong>
+          <small>DISCORD CONTROL CENTER</small>
+        </div>
+      </div>
+      <button type="button" class="avatar" id="quickAiBtn" aria-label="Correcteur IA" title="Ouvrir le correcteur IA">AI</button>
     </header>
 
     <main>
       <section class="welcome">
-        <div><p class="eyebrow">TON ESPACE DE TRAVAIL</p><h1>Salut, développeur<span>.</span></h1>
-        <p class="muted">Gère tes bots Discord depuis un seul endroit.</p></div>
-        <div class="status-pill"><i></i> Interface prête</div>
+        <div>
+          <p class="eyebrow">TON ESPACE DE TRAVAIL</p>
+          <h1>Salut, développeur<span>.</span></h1>
+          <p class="muted">Gère tes projets et corrige ton code Discord avec l'IA.</p>
+        </div>
+        <div class="status-pill" id="aiStatusPill"><i></i> IA prête</div>
       </section>
 
       <section class="stats">
-        <article class="stat-card"><span class="stat-icon purple">◈</span><span class="stat-label">PROJETS</span><b id="projectCount">0</b><small>Projets enregistrés</small></article>
-        <article class="stat-card"><span class="stat-icon green">●</span><span class="stat-label">EN LIGNE</span><b id="onlineCount">0</b><small>Bots actifs</small></article>
+        <article class="stat-card">
+          <span class="stat-icon purple">◈</span>
+          <span class="stat-label">PROJETS</span>
+          <b id="projectCount">0</b>
+          <small>Projets enregistrés</small>
+        </article>
+        <article class="stat-card">
+          <span class="stat-icon green">●</span>
+          <span class="stat-label">EN LIGNE</span>
+          <b id="onlineCount">0</b>
+          <small>Bots actifs</small>
+        </article>
       </section>
 
-      <section class="section-head"><div><p class="eyebrow">WORKSPACE</p><h2>Mes bots</h2></div><button class="primary-btn" id="newBotBtn">＋ Nouveau bot</button></section>
-      <div id="botList" class="bot-list"></div>
+      <!-- VUE DASHBOARD -->
+      <div id="view-dashboard" class="view active">
+        <section class="section-head">
+          <div>
+            <p class="eyebrow">WORKSPACE</p>
+            <h2>Mes bots</h2>
+          </div>
+          <button type="button" class="primary-btn" id="newBotBtn">＋ Nouveau bot</button>
+        </section>
+        <div id="botList" class="bot-list"></div>
 
-      <section class="notice">
-        <div class="notice-icon">✦</div><div><b>Hébergement sécurisé à venir</b><p>Cette première version est une interface de démonstration. Le déploiement réel 24h/24 nécessite un backend et des serveurs isolés. Aucun token Discord n'est demandé ni stocké ici.</p></div>
-      </section>
+        <section class="notice">
+          <div class="notice-icon">✦</div>
+          <div>
+            <b>Assistant IA & stockage local</b>
+            <p>Tes projets et ta clé API sont enregistrés localement dans ton navigateur. Ne colle jamais de token secret Discord dans tes prompts IA.</p>
+          </div>
+        </section>
+      </div>
+
+      <!-- VUE CORRECTEUR IA -->
+      <div id="view-ai" class="view">
+        <section class="section-head">
+          <div>
+            <p class="eyebrow">ASSISTANT CODE</p>
+            <h2>Correcteur & Générateur IA</h2>
+          </div>
+          <button type="button" class="ghost-btn" id="loadSampleBtn">Exemple bug</button>
+        </section>
+
+        <form id="aiFixForm" class="ai-panel">
+          <div class="ai-row">
+            <label>Mode
+              <select id="aiMode">
+                <option value="fix">Corriger un code buggé</option>
+                <option value="generate">Générer un bot / commande</option>
+                <option value="optimize">Optimiser & moderniser</option>
+              </select>
+            </label>
+            <label>Langage
+              <select id="codeLang">
+                <option value="JavaScript (Discord.js v14)">JavaScript (Discord.js v14)</option>
+                <option value="Python (discord.py)">Python (discord.py)</option>
+                <option value="JavaScript / Node.js">JavaScript / Node.js</option>
+                <option value="Python">Python</option>
+              </select>
+            </label>
+          </div>
+
+          <label>Fournisseur IA
+            <select id="aiProvider">
+              <option value="openrouter">OpenRouter (openrouter/free)</option>
+              <option value="groq">Groq (llama-3.3-70b-versatile)</option>
+            </select>
+          </label>
+
+          <label>Erreur / Consigne (optionnel)
+            <input id="errorLog" type="text" placeholder="Ex. TypeError: Cannot read properties of undefined ou 'Système de tickets'">
+          </label>
+
+          <label>Code source ou description
+            <textarea id="codeInput" rows="9" placeholder="Colle ici ton code Discord à corriger ou décris la commande à créer..." required></textarea>
+          </label>
+
+          <div class="btn-row">
+            <button type="submit" class="primary-btn" id="fixCodeBtn">✦ Lancer l'IA</button>
+            <button type="button" class="ghost-btn" id="clearAiBtn">Effacer</button>
+          </div>
+        </form>
+
+        <div id="aiResultBox" class="ai-result hidden">
+          <div class="result-head">
+            <strong>Résultat IA</strong>
+            <div class="btn-row">
+              <button type="button" class="ghost-btn" id="copyCodeOnlyBtn">Copier le code</button>
+              <button type="button" class="ghost-btn" id="copyResultBtn">Tout copier</button>
+              <button type="button" class="ghost-btn" id="downloadResultBtn">Télécharger</button>
+            </div>
+          </div>
+          <pre id="aiOutput"></pre>
+        </div>
+      </div>
+
+      <!-- VUE RÉGLAGES -->
+      <div id="view-settings" class="view">
+        <section class="section-head">
+          <div>
+            <p class="eyebrow">CONFIGURATION</p>
+            <h2>Réglages</h2>
+          </div>
+        </section>
+
+        <form id="settingsForm" class="ai-panel">
+          <label>Clé API IA (stockée en localStorage)
+            <input id="apiKeyInput" type="password" autocomplete="off" placeholder="sk-or-... ou gsk_...">
+          </label>
+          <label>Modèle personnalisé (optionnel)
+            <input id="modelInput" type="text" placeholder="Ex. openrouter/free ou llama-3.3-70b-versatile">
+          </label>
+          <p class="form-hint">Sans clé API, le correcteur utilise un diagnostic local automatique pour les erreurs fréquentes.</p>
+          <div class="btn-row">
+            <button type="submit" class="primary-btn">Enregistrer</button>
+            <button type="button" class="ghost-btn" id="resetDataBtn">Réinitialiser</button>
+          </div>
+          <p id="settingsFeedback" class="feedback" role="status"></p>
+        </form>
+      </div>
+
+      <footer class="app-footer">Made With ❤️</footer>
     </main>
-    <nav class="bottom-nav"><a class="active" href="#"><span>▦</span>Dashboard</a><a href="#bots"><span>⌘</span>Projets</a><a href="#settings"><span>⚙</span>Réglages</a></nav>
+
+    <nav class="bottom-nav" aria-label="Navigation principale">
+      <a class="active" data-tab="dashboard" href="#dashboard"><span>▦</span>Dashboard</a>
+      <a data-tab="ai" href="#ai"><span>✦</span>AI Fix</a>
+      <a data-tab="settings" href="#settings"><span>⚙</span>Réglages</a>
+    </nav>
   </div>
 
   <dialog id="botDialog">
     <form method="dialog" id="botForm">
-      <div class="dialog-head"><div><p class="eyebrow">NOUVEAU PROJET</p><h2>Créer un bot</h2></div><button class="close" value="cancel" aria-label="Fermer">×</button></div>
-      <label>Nom du bot<input id="botName" maxlength="32" placeholder="Ex. Modération communautaire" required></label>
-      <label>Langage<select id="botLanguage"><option>Python</option><option>JavaScript</option></select></label>
-      <p class="form-hint">Tu pourras ajouter tes fichiers de code dans une prochaine version.</p>
-      <button class="primary-btn full" value="default">Créer le projet</button>
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow">NOUVEAU PROJET</p>
+          <h2>Créer un bot</h2>
+        </div>
+        <button type="button" class="close" id="closeDialogBtn" aria-label="Fermer">×</button>
+      </div>
+      <label>Nom du bot
+        <input id="botName" maxlength="32" placeholder="Ex. Modération communautaire" required>
+      </label>
+      <label>Langage
+        <select id="botLanguage">
+          <option>JavaScript</option>
+          <option>Python</option>
+        </select>
+      </label>
+      <p class="form-hint">Ton projet sera enregistré localement dans Bot Studio.</p>
+      <button type="submit" class="primary-btn full">Créer le projet</button>
     </form>
   </dialog>
+
+  <dialog id="codeModal">
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow">ÉDITEUR LOCAL</p>
+        <h2 id="modalBotTitle">Code du bot</h2>
+      </div>
+      <button type="button" class="close" id="closeCodeModalBtn" aria-label="Fermer">×</button>
+    </div>
+    <label>Script du projet
+      <textarea id="botScriptEditor" rows="10" placeholder="Colle ou écris le code de ce bot..."></textarea>
+    </label>
+    <div class="btn-row">
+      <button type="button" class="primary-btn" id="saveBotCodeBtn">Enregistrer le code</button>
+      <button type="button" class="ghost-btn" id="sendToAiBtn">Corriger avec l'IA</button>
+    </div>
+  </dialog>
+
   <script src="app.js"></script>
 </body>
 </html>
